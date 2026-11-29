@@ -11,6 +11,7 @@ vi.mock("../src/mailer.js", () => ({
 
 import { createApp } from "../src/app.js";
 import { buildRankReview } from "../src/rankReview.js";
+import { rankReviewPdfFilename, rankReviewTable, renderRankReviewPdf } from "../src/rankReviewPdf.js";
 import { getRosterConfig, resetRosterCache } from "../src/matTrackerRoster.js";
 import { resetSquarespaceCache } from "../src/squarespace.js";
 
@@ -242,6 +243,27 @@ describe("GET /api/admin/rank-review", () => {
     expect(rosterCall[1].headers.Authorization).toBe("Bearer roster-token");
   });
 
+  it("hands back the newest rank review as a PDF to download", async () => {
+    stubFetch();
+
+    const res = await auth(request(createApp()).get("/api/admin/rank-review/pdf")).buffer(true);
+
+    expect(res.status).toBe(200);
+    expect(res.headers["content-type"]).toBe("application/pdf");
+    expect(res.headers["content-disposition"]).toMatch(
+      /^attachment; filename="rank-review-december-sign-ups-\d{4}-\d{2}-\d{2}\.pdf"$/
+    );
+    expect(res.body.subarray(0, 5).toString()).toBe("%PDF-");
+  });
+
+  it("requires an admin for the PDF, and has none for an unknown review", async () => {
+    stubFetch();
+
+    expect((await request(createApp()).get("/api/admin/rank-review/pdf")).status).toBe(401);
+    const res = await auth(request(createApp()).get("/api/admin/rank-review/pdf?product=Nope"));
+    expect(res.status).toBe(404);
+  });
+
   it("still lists sign-ups when MatTracker is not connected", async () => {
     delete process.env.SPARTRACKER_ROSTER_TOKEN;
     const fetchMock = stubFetch();
@@ -275,5 +297,43 @@ describe("GET /api/admin/rank-review", () => {
   it("takes its own roster address when one is set", () => {
     process.env.SPARTRACKER_ROSTER_URL = "https://other.example.com/roster";
     expect(getRosterConfig()).toMatchObject({ url: "https://other.example.com/roster", enabled: true });
+  });
+});
+
+describe("the rank review PDF", () => {
+  const event = buildRankReview(
+    [order("Ann Roe", "ann@example.com"), order("New Person", "new@example.com")],
+    [member("Ann Roe", "ann@example.com"), member("Max Roe", "", { guardian_email: "ann@example.com", belt: "black", belt_tips: 1 })]
+  )[0];
+
+  it("prints a row per person, with rank and attendance", () => {
+    const { columns, rows } = rankReviewTable(event, { withRanks: true });
+
+    expect(columns.map((c) => c.label)).toEqual([
+      "Signed up", "On", "In MatTracker", "Rank now", "Rank since", "Classes since", "Last 30 days", "Last 90 days", "Last class",
+    ]);
+    const text = rows.map((row) => row.map((cell) => cell.text));
+    expect(text).toHaveLength(3);
+    expect(text.find((r) => r[2] === "Max Roe")[3]).toBe("Black, 1 degree");
+    expect(text.find((r) => r[0] === "New Person")[2]).toBe("Not found");
+    expect(rows.find((r) => r[2].text === "Max Roe")[2].note).toBe("One of 2 people on this email");
+  });
+
+  it("prints sign-ups alone when MatTracker did not answer", () => {
+    const { columns } = rankReviewTable(event, { withRanks: false });
+    expect(columns.map((c) => c.label)).toEqual(["Signed up", "On"]);
+  });
+
+  it("renders a PDF, running onto more pages for a long list", async () => {
+    const many = { ...event, signups: Array.from({ length: 80 }, () => event.signups[0]) };
+    const pdf = await renderRankReviewPdf(many, { withRanks: true });
+    expect(pdf.subarray(0, 5).toString()).toBe("%PDF-");
+    expect(pdf.toString("latin1").match(/\/Type \/Page\b/g).length).toBeGreaterThan(1);
+  });
+
+  it("names the file after the review and the day", () => {
+    expect(rankReviewPdfFilename({ product: "Rank Review - December" }, new Date("2026-11-29T12:00:00Z"))).toBe(
+      "rank-review-december-sign-ups-2026-11-29.pdf"
+    );
   });
 });

@@ -101,6 +101,16 @@ export function adminGetRankReview(auth, { refresh } = {}) {
   }).then(handle);
 }
 
+/** One rank review as a PDF: resolves to { blob, filename }. */
+export async function adminGetRankReviewPdf(auth, product) {
+  const res = await fetch(`/api/admin/rank-review/pdf?product=${encodeURIComponent(product)}`, {
+    headers: authHeaders(auth),
+  });
+  if (!res.ok) await handle(res);
+  const named = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") || "");
+  return { blob: await res.blob(), filename: named ? named[1] : "rank-review.pdf" };
+}
+
 export function adminGetConversion(auth, { refresh } = {}) {
   return fetch(`/api/admin/conversion${refresh ? "?refresh=true" : ""}`, {
     headers: authHeaders(auth),

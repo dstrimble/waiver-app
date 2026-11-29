@@ -68,6 +68,7 @@ npm run dev
 - `GET /api/admin/conversion` - how many waiver signers became members
 - `GET /api/admin/rank-review` - rank review sign-ups with rank and attendance
   (all three Squarespace routes take `?refresh=true` to skip the cache)
+- `GET /api/admin/rank-review/pdf` - one rank review's sign-ups as a PDF to print (`?product=` picks it)
 
 - `GET /api/admin/auth/config` - which Google client the sign-in button uses
 - `POST /api/admin/auth/google` - trade a Google ID token for a session, or

@@ -151,4 +151,16 @@ describe("RankReviewSection", () => {
     expect(rankLabel({ belt: "black", beltTips: 1 })).toBe("Black, 1 degree");
     expect(rankLabel({ belt: "purple", beltTips: 0 })).toBe("Purple");
   });
+
+  it("downloads the review on show as a PDF, and says so when that fails", async () => {
+    const onDownloadPdf = vi.fn().mockResolvedValueOnce().mockRejectedValueOnce(new Error("Could not create the PDF."));
+    render(<RankReviewSection data={DATA} onRefresh={() => {}} onDownloadPdf={onDownloadPdf} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Download PDF" }));
+    expect(onDownloadPdf).toHaveBeenCalledWith("Rank Review - December");
+    expect(await screen.findByRole("button", { name: "Download PDF" })).toBeEnabled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Download PDF" }));
+    expect(await screen.findByText("Could not create the PDF.")).toBeInTheDocument();
+  });
 });
