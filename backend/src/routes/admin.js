@@ -5,6 +5,7 @@ import { sendFollowUpNow } from "../followUpEmails.js";
 import { syncWaiverNow } from "../matTracker.js";
 import { getWaiverStats } from "../waiverStats.js";
 import { getConversion, getMembersAndSales, getRankReview } from "../squarespaceStats.js";
+import { rankReviewPdfFilename, renderRankReviewPdf } from "../rankReviewPdf.js";
 import {
   clean,
   PAPER_WAIVER_TEXT_VERSION,
@@ -410,6 +411,34 @@ adminRouter.get("/conversion", requireAdmin, squarespaceRoute(getConversion));
 
 /** Who signed up for each rank review, with their rank and attendance from MatTracker. */
 adminRouter.get("/rank-review", requireAdmin, squarespaceRoute(getRankReview));
+
+/** One rank review's sign-ups as a PDF to print; ?product= picks it, newest otherwise. */
+adminRouter.get("/rank-review/pdf", requireAdmin, async (req, res) => {
+  let review;
+  try {
+    review = await getRankReview();
+  } catch (err) {
+    console.error("Failed to load Squarespace data:", err);
+    return res.status(502).json({ error: "Could not load data from Squarespace." });
+  }
+  const events = review.events || [];
+  const product = typeof req.query.product === "string" ? req.query.product : "";
+  const event = product ? events.find((e) => e.product === product) : events[0];
+  if (!event) return res.status(404).json({ error: "There is no rank review with sign-ups to print." });
+
+  try {
+    const pdf = await renderRankReviewPdf(event, {
+      withRanks: review.matTracker.configured && !review.matTracker.error,
+    });
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader("Content-Disposition", `attachment; filename="${rankReviewPdfFilename(event)}"`);
+    res.setHeader("Cache-Control", "no-store");
+    return res.send(pdf);
+  } catch (err) {
+    console.error("Failed to build the rank review PDF:", err);
+    return res.status(500).json({ error: "Could not create the PDF." });
+  }
+});
 
 /** Google accounts that have asked for access, pending first. */
 adminRouter.get("/users", requireAdmin, async (_req, res) => {

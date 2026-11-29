@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { adminGetRankReview } from "../api.js";
+import { adminGetRankReview, adminGetRankReviewPdf } from "../api.js";
 import RankReviewSection from "../components/RankReview.jsx";
 
 /** Rank review page: Squarespace sign-ups beside rank and attendance from MatTracker. */
@@ -24,5 +24,26 @@ export default function RankReviewAdmin({ auth }) {
     load();
   }, [auth]);
 
-  return <RankReviewSection data={data} loading={loading} error={error} onRefresh={() => load(true)} />;
+  // Saved as a file, so it can be printed later from wherever downloads go.
+  async function downloadPdf(product) {
+    const { blob, filename } = await adminGetRankReviewPdf(auth, product);
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  return (
+    <RankReviewSection
+      data={data}
+      loading={loading}
+      error={error}
+      onRefresh={() => load(true)}
+      onDownloadPdf={downloadPdf}
+    />
+  );
 }

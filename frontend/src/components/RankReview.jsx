@@ -108,8 +108,22 @@ function EventTable({ event, withRanks }) {
  * attendance MatTracker has for them. Sign-ups are still listed when
  * MatTracker is not connected or not answering; the page says which.
  */
-export default function RankReviewSection({ data, loading, error, onRefresh }) {
+export default function RankReviewSection({ data, loading, error, onRefresh, onDownloadPdf }) {
   const [picked, setPicked] = useState("");
+  const [pdfBusy, setPdfBusy] = useState(false);
+  const [pdfError, setPdfError] = useState("");
+
+  async function downloadPdf(product) {
+    setPdfBusy(true);
+    setPdfError("");
+    try {
+      await onDownloadPdf(product);
+    } catch (err) {
+      setPdfError(err.message || "Could not create the PDF.");
+    } finally {
+      setPdfBusy(false);
+    }
+  }
 
   let body = null;
   if (!data) {
@@ -181,7 +195,18 @@ export default function RankReviewSection({ data, loading, error, onRefresh }) {
                   : ""}
               </p>
             </div>
+            {onDownloadPdf ? (
+              <button
+                type="button"
+                className="viz-toggle"
+                onClick={() => downloadPdf(event.product)}
+                disabled={pdfBusy}
+              >
+                {pdfBusy ? "Creating PDF..." : "Download PDF"}
+              </button>
+            ) : null}
           </header>
+          {pdfError ? <p className="error">{pdfError}</p> : null}
           <EventTable event={event} withRanks={withRanks} />
         </section>
       </>
