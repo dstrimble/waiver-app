@@ -1,0 +1,279 @@
+import request from "supertest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+
+vi.mock("../src/db.js", () => ({ pool: { query: vi.fn().mockResolvedValue({ rows: [] }) } }));
+vi.mock("../src/mailer.js", () => ({
+  isMailerConfigured: () => true,
+  sendMail: vi.fn(),
+  getMailerConfig: () => ({ enabled: true }),
+  resetMailerTransport: () => {},
+}));
+
+import { createApp } from "../src/app.js";
+import { buildRankReview } from "../src/rankReview.js";
+import { getRosterConfig, resetRosterCache } from "../src/matTrackerRoster.js";
+import { resetSquarespaceCache } from "../src/squarespace.js";
+
+// Orders in the shape the Squarespace client hands over.
+function order(name, email, extra = {}, item = {}) {
+  return {
+    id: `order-${name}`,
+    createdOn: "2026-11-20T15:00:00Z",
+    email,
+    name,
+    paymentState: "PAID",
+    items: [
+      { product: "Rank Review - December", type: "SERVICE", unitPrice: 40, quantity: 1, paid: 40, answers: [], ...item },
+    ],
+    ...extra,
+  };
+}
+
+// Roster rows in the shape MatTracker sends.
+function member(name, email, extra = {}) {
+  return {
+    member: name.toLowerCase().replace(/ /g, "_"),
+    name,
+    email,
+    guardian_email: "",
+    belt: "blue",
+    belt_tips: 2,
+    rank_since: "2026-06-01T10:00:00-05:00",
+    classes_total: 80,
+    classes_30_days: 9,
+    classes_90_days: 25,
+    classes_since_rank: 40,
+    first_class: "2025-01-10",
+    last_class: "2026-11-27",
+    ...extra,
+  };
+}
+
+describe("rank review sign-ups", () => {
+  it("lists who signed up with the rank and attendance MatTracker has for their email", () => {
+    const [event] = buildRankReview([order("Pat Lee", "pat@example.com")], [member("Pat Lee", "pat@example.com")]);
+
+    expect(event).toMatchObject({ product: "Rank Review - December", places: 1, found: 1 });
+    expect(event.signups[0]).toMatchObject({
+      name: "Pat Lee",
+      email: "pat@example.com",
+      signedUpAt: "2026-11-20T15:00:00Z",
+      paid: 40,
+      matchedBy: "email",
+      members: [
+        {
+          name: "Pat Lee",
+          belt: "blue",
+          beltTips: 2,
+          rankSince: "2026-06-01T10:00:00-05:00",
+          classesSinceRank: 40,
+          classes30Days: 9,
+          classes90Days: 25,
+          classesTotal: 80,
+          lastClass: "2026-11-27",
+        },
+      ],
+    });
+  });
+
+  it("only counts products named rank review, and not refunded ones", () => {
+    const orders = [
+      order("Pat Lee", "pat@example.com"),
+      order("Sam Hill", "sam@example.com", {}, { product: "Leg Lock Seminar" }),
+      order("Ann Roe", "ann@example.com", { paymentState: "REFUNDED" }),
+    ];
+
+    const events = buildRankReview(orders);
+
+    expect(events).toHaveLength(1);
+    expect(events[0].signups.map((s) => s.name)).toEqual(["Pat Lee"]);
+  });
+
+  it("keeps each review apart, the one with the latest sign-up first", () => {
+    const orders = [
+      order("Pat Lee", "pat@example.com", { createdOn: "2026-06-01T15:00:00Z" }, { product: "Rank Review - June" }),
+      order("Sam Hill", "sam@example.com"),
+      order("Ann Roe", "ann@example.com", {}, { quantity: 2 }),
+    ];
+
+    const events = buildRankReview(orders);
+
+    expect(events.map((e) => [e.product, e.places])).toEqual([
+      ["Rank Review - December", 3],
+      ["Rank Review - June", 1],
+    ]);
+  });
+
+  it("shows the whole household when a parent's email covers several people", () => {
+    const roster = [
+      member("Pat Lee", "pat@example.com", { belt: null, belt_tips: null }),
+      member("Max Lee", "", { guardian_email: "pat@example.com", belt: "white" }),
+      member("Sam Hill", "sam@example.com"),
+    ];
+
+    const [event] = buildRankReview([order("Pat Lee", "pat@example.com")], roster);
+
+    expect(event.signups[0].matchedBy).toBe("email");
+    expect(event.signups[0].members.map((m) => m.name)).toEqual(["Pat Lee", "Max Lee"]);
+  });
+
+  it("picks the person named on the sign-up form over the buyer", () => {
+    const roster = [
+      member("Pat Lee", "pat@example.com"),
+      member("Max Lee", "", { guardian_email: "pat@example.com", belt: "white" }),
+    ];
+    const answers = [{ label: "Student name", value: " max  LEE " }];
+
+    const [event] = buildRankReview([order("Pat Lee", "pat@example.com", {}, { answers })], roster);
+
+    expect(event.signups[0]).toMatchObject({ matchedBy: "form", answers });
+    expect(event.signups[0].members.map((m) => m.name)).toEqual(["Max Lee"]);
+  });
+
+  it("falls back to the buyer's name when MatTracker has a different email", () => {
+    const [event] = buildRankReview(
+      [order("pat  lee", "work@example.com")],
+      [member("Pat Lee", "pat@example.com")]
+    );
+
+    expect(event.signups[0]).toMatchObject({ matchedBy: "name", members: [{ name: "Pat Lee" }] });
+  });
+
+  it("says so when nobody in MatTracker matches", () => {
+    const [event] = buildRankReview([order("New Person", "new@example.com")], [member("Pat Lee", "pat@example.com")]);
+
+    expect(event.found).toBe(0);
+    expect(event.signups[0]).toMatchObject({ matchedBy: null, members: [] });
+  });
+
+  it("does not hand over a member's email or MatTracker key", () => {
+    const [event] = buildRankReview([order("Pat Lee", "pat@example.com")], [member("Pat Lee", "pat@example.com")]);
+
+    expect(Object.keys(event.signups[0].members[0])).not.toEqual(expect.arrayContaining(["email", "member"]));
+  });
+});
+
+describe("GET /api/admin/rank-review", () => {
+  const auth = (req) => req.set("x-admin-passcode", "changeme");
+
+  const squarespacePage = {
+    ok: true,
+    json: () =>
+      Promise.resolve({
+        result: [
+          {
+            id: "o1",
+            createdOn: "2026-11-20T15:00:00Z",
+            customerEmail: " Pat@Example.com ",
+            billingAddress: { firstName: "Pat", lastName: "Lee" },
+            paymentState: "PAID",
+            subtotal: { value: "40.00" },
+            discountTotal: { value: "0.00" },
+            lineItems: [
+              {
+                productName: "Rank Review - December",
+                lineItemType: "SERVICE",
+                unitPricePaid: { value: "40.00" },
+                quantity: 1,
+                variantOptions: [{ optionName: "Class", value: "Adults" }],
+                customizations: [
+                  { label: "Student name", value: "Pat Lee" },
+                  { label: "Notes", value: "" },
+                ],
+              },
+            ],
+          },
+        ],
+        pagination: { hasNextPage: false },
+      }),
+  };
+  const rosterReply = { ok: true, json: () => Promise.resolve({ members: [member("Pat Lee", "pat@example.com")] }) };
+
+  function stubFetch(roster = rosterReply) {
+    const fetchMock = vi.fn((url) =>
+      Promise.resolve(String(url).includes("squarespace.com") ? squarespacePage : roster)
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    return fetchMock;
+  }
+
+  beforeEach(() => {
+    resetSquarespaceCache();
+    resetRosterCache();
+    process.env.ADMIN_PASSCODE = "changeme";
+    process.env.SQUARESPACE_API_KEY = "test-key";
+    process.env.SPARTRACKER_WAIVER_URL = "https://mattracker.example.com/api/waiver-signed";
+    process.env.SPARTRACKER_ROSTER_TOKEN = "roster-token";
+  });
+
+  afterEach(() => {
+    delete process.env.SQUARESPACE_API_KEY;
+    delete process.env.SPARTRACKER_WAIVER_URL;
+    delete process.env.SPARTRACKER_ROSTER_URL;
+    delete process.env.SPARTRACKER_ROSTER_TOKEN;
+    vi.unstubAllGlobals();
+  });
+
+  it("requires an admin", async () => {
+    const res = await request(createApp()).get("/api/admin/rank-review");
+    expect(res.status).toBe(401);
+  });
+
+  it("joins Squarespace sign-ups to the MatTracker roster", async () => {
+    const fetchMock = stubFetch();
+
+    const res = await auth(request(createApp()).get("/api/admin/rank-review"));
+
+    expect(res.status).toBe(200);
+    expect(res.body.matTracker).toMatchObject({ configured: true });
+    expect(res.body.events[0].signups[0]).toMatchObject({
+      name: "Pat Lee",
+      email: "pat@example.com",
+      answers: [
+        { label: "Class", value: "Adults" },
+        { label: "Student name", value: "Pat Lee" },
+      ],
+      matchedBy: "form",
+      members: [{ name: "Pat Lee", belt: "blue", beltTips: 2 }],
+    });
+    // The roster is read from MatTracker's own address, with the roster token.
+    const rosterCall = fetchMock.mock.calls.find(([url]) => String(url).includes("mattracker"));
+    expect(rosterCall[0]).toBe("https://mattracker.example.com/api/roster");
+    expect(rosterCall[1].headers.Authorization).toBe("Bearer roster-token");
+  });
+
+  it("still lists sign-ups when MatTracker is not connected", async () => {
+    delete process.env.SPARTRACKER_ROSTER_TOKEN;
+    const fetchMock = stubFetch();
+
+    const res = await auth(request(createApp()).get("/api/admin/rank-review"));
+
+    expect(res.body.matTracker).toMatchObject({ configured: false });
+    expect(res.body.events[0].signups[0]).toMatchObject({ name: "Pat Lee", members: [] });
+    expect(fetchMock.mock.calls.every(([url]) => String(url).includes("squarespace.com"))).toBe(true);
+  });
+
+  it("still lists sign-ups, and says why there are no ranks, when MatTracker fails", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    stubFetch({ ok: false, status: 503 });
+
+    const res = await auth(request(createApp()).get("/api/admin/rank-review"));
+
+    expect(res.status).toBe(200);
+    expect(res.body.matTracker.error).toMatch(/MatTracker/);
+    expect(res.body.events[0].signups).toHaveLength(1);
+  });
+
+  it("says Squarespace is not connected without a key", async () => {
+    delete process.env.SQUARESPACE_API_KEY;
+
+    const res = await auth(request(createApp()).get("/api/admin/rank-review"));
+
+    expect(res.body).toEqual({ configured: false });
+  });
+
+  it("takes its own roster address when one is set", () => {
+    process.env.SPARTRACKER_ROSTER_URL = "https://other.example.com/roster";
+    expect(getRosterConfig()).toMatchObject({ url: "https://other.example.com/roster", enabled: true });
+  });
+});

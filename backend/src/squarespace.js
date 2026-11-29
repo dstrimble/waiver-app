@@ -16,6 +16,20 @@ export function isSquarespaceConfigured() {
   return Boolean(apiKey());
 }
 
+// What the buyer filled in or picked for a line: a product form's fields
+// ("Student name") and the variant chosen ("Belt: Blue"). Events use these to
+// say who the sign-up is for, which the billing name alone does not.
+function answersFor(item) {
+  const answers = [];
+  for (const option of item.variantOptions || []) {
+    answers.push({ label: String(option.optionName || "").trim(), value: String(option.value || "").trim() });
+  }
+  for (const field of item.customizations || []) {
+    answers.push({ label: String(field.label || "").trim(), value: String(field.value || "").trim() });
+  }
+  return answers.filter((answer) => answer.value);
+}
+
 function toOrder(order) {
   if (order.testmode) return null;
   const billing = order.billingAddress || {};
@@ -44,6 +58,7 @@ function toOrder(order) {
         unitPrice,
         quantity,
         paid: Math.round(unitPrice * quantity * netShare * 100) / 100,
+        answers: answersFor(item),
       };
     }),
   };

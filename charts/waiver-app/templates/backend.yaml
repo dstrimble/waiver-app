@@ -81,6 +81,16 @@ spec:
                   name: {{ .Values.secret.name }}
                   key: SPARTRACKER_WAIVER_TOKEN
                   optional: true
+            {{- /*
+              Read-only bearer token for MatTracker's /api/roster. Optional:
+              without it the rank review page lists sign-ups with no ranks.
+            */}}
+            - name: SPARTRACKER_ROSTER_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secret.name }}
+                  key: SPARTRACKER_ROSTER_TOKEN
+                  optional: true
             {{- range $key, $value := .Values.email }}
             {{- if $value }}
             - name: {{ $key }}

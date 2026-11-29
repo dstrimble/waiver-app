@@ -2,6 +2,8 @@ import { getOrders, isSquarespaceConfigured } from "./squarespace.js";
 import { buildMemberStats } from "./memberStats.js";
 import { buildSalesStats } from "./salesStats.js";
 import { buildConversionStats, loadWaiverSigners } from "./conversionStats.js";
+import { getRoster } from "./matTrackerRoster.js";
+import { buildRankReview } from "./rankReview.js";
 
 // Both views read the same cached order pull, so opening one page after the
 // other costs no extra Squarespace requests.
@@ -29,5 +31,20 @@ export async function getConversion({ refresh = false } = {}) {
     configured: true,
     fetchedAt: new Date(fetchedAt).toISOString(),
     conversion: buildConversionStats(signers, orders),
+  };
+}
+
+/** Rank review sign-ups with each person's rank and attendance, for the rank review page. */
+export async function getRankReview({ refresh = false } = {}) {
+  if (!isSquarespaceConfigured()) return { configured: false };
+  const [{ orders, fetchedAt }, roster] = await Promise.all([
+    getOrders({ refresh }),
+    getRoster({ refresh }),
+  ]);
+  return {
+    configured: true,
+    fetchedAt: new Date(fetchedAt).toISOString(),
+    matTracker: { configured: roster.configured, fetchedAt: roster.fetchedAt, error: roster.error },
+    events: buildRankReview(orders, roster.members),
   };
 }

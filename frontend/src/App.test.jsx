@@ -51,6 +51,13 @@ describe("admin routes", () => {
     expect(screen.getByRole("heading", { level: 1, name: "Members & Sales" })).toBeInTheDocument();
   });
 
+  it("serves the rank review page at /admin/rank-review", () => {
+    window.history.pushState({}, "", "/admin/rank-review");
+    render(<App />);
+
+    expect(screen.getByRole("heading", { level: 1, name: "Rank Review" })).toBeInTheDocument();
+  });
+
   it("says so for an admin page that does not exist", () => {
     window.history.pushState({}, "", "/admin/nope");
     render(<App />);

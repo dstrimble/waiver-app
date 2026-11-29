@@ -15,6 +15,9 @@ secret:
   squarespaceApiKey: ""
   # Bearer token MatTracker (spartracker) issued for /api/waiver-signed.
   spartrackerWaiverToken: ""
+  # Read-only bearer token MatTracker issued for /api/roster (its
+  # ROSTER_API_TOKEN): ranks and attendance on the rank review page.
+  spartrackerRosterToken: ""
 
 # Non-secret waiver-email settings, passed straight through as backend env vars.
 # Blank values are omitted, and the email leaves out the matching section.

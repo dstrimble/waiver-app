@@ -1184,6 +1184,41 @@ input[type="checkbox"] {
   max-height: 480px;
 }
 
+/* Rank review: which review, and how a sign-up was tied to a member. The table
+   is wide, so it scrolls inside its card instead of pushing the page out. */
+.rank-review > * {
+  min-width: 0;
+}
+
+.rank-review-pick {
+  display: grid;
+  gap: 0.3rem;
+  max-width: 34rem;
+}
+
+.rank-review-pick select {
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 0.62rem 0.7rem;
+  font: inherit;
+  color: #eff3fa;
+  background: #111720;
+}
+
+.rank-review-pick select:focus {
+  outline: none;
+  border-color: #d45b69;
+  box-shadow: 0 0 0 3px rgba(212, 91, 105, 0.22);
+}
+
+.rank-review-note {
+  display: block;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 400;
+}
+
 /* Waiver list: kid/adult and membership at a glance. Members joined are blue,
    in the same --viz-1 the charts use. */
 .waiver-list-controls {

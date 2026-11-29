@@ -95,6 +95,12 @@ export function adminGetMembers(auth, { refresh } = {}) {
   }).then(handle);
 }
 
+export function adminGetRankReview(auth, { refresh } = {}) {
+  return fetch(`/api/admin/rank-review${refresh ? "?refresh=true" : ""}`, {
+    headers: authHeaders(auth),
+  }).then(handle);
+}
+
 export function adminGetConversion(auth, { refresh } = {}) {
   return fetch(`/api/admin/conversion${refresh ? "?refresh=true" : ""}`, {
     headers: authHeaders(auth),

@@ -4,7 +4,7 @@ import { hashPasscode, verifyPasscode } from "../adminPasscode.js";
 import { sendFollowUpNow } from "../followUpEmails.js";
 import { syncWaiverNow } from "../matTracker.js";
 import { getWaiverStats } from "../waiverStats.js";
-import { getConversion, getMembersAndSales } from "../squarespaceStats.js";
+import { getConversion, getMembersAndSales, getRankReview } from "../squarespaceStats.js";
 import {
   clean,
   PAPER_WAIVER_TEXT_VERSION,
@@ -407,6 +407,9 @@ adminRouter.get("/members", requireAdmin, squarespaceRoute(getMembersAndSales));
 
 /** Waiver signers who became members, for the waiver page. */
 adminRouter.get("/conversion", requireAdmin, squarespaceRoute(getConversion));
+
+/** Who signed up for each rank review, with their rank and attendance from MatTracker. */
+adminRouter.get("/rank-review", requireAdmin, squarespaceRoute(getRankReview));
 
 /** Google accounts that have asked for access, pending first. */
 adminRouter.get("/users", requireAdmin, async (_req, res) => {
