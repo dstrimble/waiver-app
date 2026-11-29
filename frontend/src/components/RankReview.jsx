@@ -1,0 +1,208 @@
+import { useState } from "react";
+import { StatTiles } from "./Charts.jsx";
+
+function formatDate(value) {
+  if (!value) return "-";
+  // A bare day ("2026-11-27") is a day on the gym's calendar, not midnight UTC,
+  // which would show as the evening before.
+  const day = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const d = day ? new Date(Number(day[1]), Number(day[2]) - 1, Number(day[3])) : new Date(value);
+  return Number.isNaN(d.getTime()) ? value : d.toLocaleDateString();
+}
+
+/** "Blue, 2 stripes" - a black belt carries degrees instead. */
+export function rankLabel(member) {
+  if (!member.belt) return "No rank on file";
+  const belt = member.belt.charAt(0).toUpperCase() + member.belt.slice(1);
+  const marks = member.beltTips || 0;
+  if (!marks) return belt;
+  const unit = member.belt === "black" ? "degree" : "stripe";
+  return `${belt}, ${marks} ${unit}${marks === 1 ? "" : "s"}`;
+}
+
+/** How a sign-up was tied to a MatTracker member, when it was not simply their own email. */
+function matchNote(signup) {
+  if (signup.members.length > 1) return `One of ${signup.members.length} people on this email`;
+  if (signup.matchedBy === "name") return "Matched by name; the email differs";
+  if (signup.matchedBy === "form") return "Named on the sign-up form";
+  return "";
+}
+
+function answersText(signup) {
+  return signup.answers.map((a) => (a.label ? `${a.label}: ${a.value}` : a.value)).join("; ") || "-";
+}
+
+function EventTable({ event, withRanks }) {
+  const withAnswers = event.signups.some((s) => s.answers.length);
+  const columns = [
+    "Signed up",
+    "On",
+    ...(withAnswers ? ["Sign-up form"] : []),
+    ...(withRanks
+      ? ["In MatTracker", "Rank now", "Rank since", "Classes since", "Last 30 days", "Last 90 days", "Last class"]
+      : []),
+  ];
+
+  // A sign-up whose email covers a family gets a row for each of them.
+  const rows = event.signups.flatMap((signup) =>
+    (signup.members.length ? signup.members : [null]).map((member, index) => ({ signup, member, index }))
+  );
+
+  return (
+    <div className="viz-table-wrap members-table-wrap">
+      <table className="viz-table" role="table">
+        <thead role="rowgroup">
+          <tr role="row">
+            {columns.map((c) => (
+              <th key={c} scope="col" role="columnheader">{c}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody role="rowgroup">
+          {rows.map(({ signup, member, index }) => {
+            const note = member ? matchNote(signup) : "";
+            const cells = [
+              // One element, so the phone layout keeps each note under its name.
+              <span>
+                {signup.name || "-"}
+                {signup.quantity > 1 ? ` (${signup.quantity} places)` : ""}
+                {signup.email ? <span className="rank-review-note">{signup.email}</span> : null}
+              </span>,
+              formatDate(signup.signedUpAt),
+              ...(withAnswers ? [answersText(signup)] : []),
+              ...(withRanks
+                ? member
+                  ? [
+                      <span>
+                        {member.name}
+                        {note ? <span className="rank-review-note">{note}</span> : null}
+                      </span>,
+                      rankLabel(member),
+                      member.rankSince ? formatDate(member.rankSince) : "Not recorded",
+                      member.classesSinceRank ?? "-",
+                      member.classes30Days,
+                      member.classes90Days,
+                      member.lastClass ? formatDate(member.lastClass) : "No check-ins",
+                    ]
+                  : ["Not found", "-", "-", "-", "-", "-", "-"]
+                : []),
+            ];
+            return (
+              <tr key={`${signup.id}:${index}`} role="row">
+                {cells.map((value, i) => (
+                  <td key={columns[i]} role="cell" data-label={columns[i]}>
+                    {value}
+                  </td>
+                ))}
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/**
+ * Who signed up for each rank review on Squarespace, beside the rank and
+ * attendance MatTracker has for them. Sign-ups are still listed when
+ * MatTracker is not connected or not answering; the page says which.
+ */
+export default function RankReviewSection({ data, loading, error, onRefresh }) {
+  const [picked, setPicked] = useState("");
+
+  let body = null;
+  if (!data) {
+    if (loading) body = <p className="empty-state">Loading rank review sign-ups from Squarespace...</p>;
+  } else if (!data.configured) {
+    body = (
+      <p className="empty-state">
+        Squarespace is not connected. Set <code>SQUARESPACE_API_KEY</code> on the backend to see
+        rank review sign-ups here.
+      </p>
+    );
+  } else if (!data.events.length) {
+    body = (
+      <p className="empty-state">
+        Nobody has signed up for a rank review. A sign-up is a paid Squarespace order for a
+        product with "Rank Review" in its name.
+      </p>
+    );
+  } else {
+    const event = data.events.find((e) => e.product === picked) || data.events[0];
+    const withRanks = data.matTracker.configured && !data.matTracker.error;
+    body = (
+      <>
+        {data.events.length > 1 ? (
+          <label className="rank-review-pick">
+            Rank review
+            <select value={event.product} onChange={(e) => setPicked(e.target.value)}>
+              {data.events.map((e) => (
+                <option key={e.product} value={e.product}>
+                  {e.product} ({e.places} signed up, last {formatDate(e.lastSignupAt)})
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
+
+        {data.matTracker.error ? <p className="error">{data.matTracker.error}</p> : null}
+        {!data.matTracker.configured ? (
+          <p className="empty-state">
+            MatTracker is not connected, so ranks and attendance are missing. Set{" "}
+            <code>SPARTRACKER_ROSTER_TOKEN</code> on the backend to add them.
+          </p>
+        ) : null}
+
+        <StatTiles
+          tiles={[
+            { label: "Signed up", value: event.places },
+            ...(withRanks
+              ? [
+                  {
+                    label: "Found in MatTracker",
+                    value: event.found,
+                    note: `of ${event.signups.length} sign-up${event.signups.length === 1 ? "" : "s"}`,
+                  },
+                ]
+              : []),
+            { label: "Latest sign-up", display: formatDate(event.lastSignupAt) },
+          ]}
+        />
+
+        <section className="viz-card">
+          <header className="viz-head">
+            <div>
+              <h3>{event.product}</h3>
+              <p className="viz-sub">
+                Paid sign-ups from Squarespace.
+                {withRanks
+                  ? " Rank and classes are from MatTracker, found by the email on the order; classes are door check-ins, one per class."
+                  : ""}
+              </p>
+            </div>
+          </header>
+          <EventTable event={event} withRanks={withRanks} />
+        </section>
+      </>
+    );
+  }
+
+  return (
+    <section className="viz-dashboard rank-review" aria-label="Rank review">
+      <div className="squarespace-head">
+        <h2>Sign-ups</h2>
+        {data?.fetchedAt ? (
+          <span className="viz-sub">From Squarespace, {new Date(data.fetchedAt).toLocaleString()}</span>
+        ) : null}
+        {data?.configured !== false ? (
+          <button type="button" className="viz-toggle" onClick={onRefresh} disabled={loading}>
+            {loading ? "Loading..." : "Refresh"}
+          </button>
+        ) : null}
+      </div>
+      {error ? <p className="error">{error}</p> : null}
+      {body}
+    </section>
+  );
+}

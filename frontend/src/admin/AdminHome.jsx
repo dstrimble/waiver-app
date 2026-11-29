@@ -14,6 +14,11 @@ const SECTIONS = [
     title: "Members & sales",
     text: "Current members, membership over time, and monthly sales from Squarespace.",
   },
+  {
+    to: "/admin/rank-review",
+    title: "Rank review",
+    text: "Who signed up for a rank review, with their rank and attendance from MatTracker.",
+  },
 ];
 
 const EMPTY_CHANGE = { currentPasscode: "", newPasscode: "", confirmPasscode: "" };

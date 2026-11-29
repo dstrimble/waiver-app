@@ -13,12 +13,13 @@ import GoogleSignIn from "../components/GoogleSignIn.jsx";
 import AdminHome from "./AdminHome.jsx";
 import AdminLink from "./AdminLink.jsx";
 import MembersAdmin from "./MembersAdmin.jsx";
+import RankReviewAdmin from "./RankReviewAdmin.jsx";
 import WaiverAdmin from "./WaiverAdmin.jsx";
 
 const PAGES = {
   home: {
     title: "Admin",
-    blurb: "Approve admin accounts and get to the waiver and membership pages.",
+    blurb: "Approve admin accounts and get to the waiver, membership and rank review pages.",
   },
   waivers: {
     title: "Waivers",
@@ -27,6 +28,10 @@ const PAGES = {
   members: {
     title: "Members & Sales",
     blurb: "Current members, membership over time, and sales, from Squarespace.",
+  },
+  rankReview: {
+    title: "Rank Review",
+    blurb: "Who signed up on Squarespace, with their rank and attendance from MatTracker.",
   },
   missing: {
     title: "Page Not Found",
@@ -41,6 +46,7 @@ export function adminRoute(pathname) {
   // The waiver page answers at both spellings; /waiver/admin is its old address.
   if (path === "/admin/waiver" || path === "/waiver/admin") return "waivers";
   if (path === "/admin/members") return "members";
+  if (path === "/admin/rank-review") return "rankReview";
   if (path.startsWith("/admin/")) return "missing";
   return null;
 }
@@ -217,6 +223,7 @@ export default function AdminApp() {
     { to: "/admin", route: "home", label: pendingCount ? `Home (${pendingCount} waiting)` : "Home" },
     { to: "/admin/waiver", route: "waivers", label: "Waivers" },
     { to: "/admin/members", route: "members", label: "Members & sales" },
+    { to: "/admin/rank-review", route: "rankReview", label: "Rank review" },
   ];
 
   let body = null;
@@ -238,6 +245,8 @@ export default function AdminApp() {
       body = <WaiverAdmin auth={admin} />;
     } else if (route === "members") {
       body = <MembersAdmin auth={admin} />;
+    } else if (route === "rankReview") {
+      body = <RankReviewAdmin auth={admin} />;
     } else {
       body = (
         <p className="empty-state admin-missing">

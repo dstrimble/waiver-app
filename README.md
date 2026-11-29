@@ -28,6 +28,8 @@ A standalone waiver submission app with e-signature support.
   photo cropped to the page as its signature
 - Admin members and sales from Squarespace: members over time, current
   members, and monthly sales split into memberships, retail and events
+- Admin rank review: who signed up for each rank review on Squarespace, with
+  the rank they hold and how much they have trained, from MatTracker
 - Admin listing endpoint secured by passcode header
 
 ## Run Locally With Docker
@@ -63,8 +65,9 @@ npm run dev
 - `POST /api/admin/waivers/:id/restore` - bring an archived waiver back
 - `POST /api/admin/paper-waivers` - store a paper waiver typed in from its photo
 - `GET /api/admin/members` - members and sales from Squarespace
-- `GET /api/admin/conversion` - how many waiver signers became members (both
-  Squarespace routes take `?refresh=true` to skip the half-hour cache)
+- `GET /api/admin/conversion` - how many waiver signers became members
+- `GET /api/admin/rank-review` - rank review sign-ups with rank and attendance
+  (all three Squarespace routes take `?refresh=true` to skip the cache)
 
 - `GET /api/admin/auth/config` - which Google client the sign-in button uses
 - `POST /api/admin/auth/google` - trade a Google ID token for a session, or
@@ -97,10 +100,12 @@ One without an email can still be saved; only the gym is emailed then.
 The admin area has three pages behind one sign-in:
 
 - **`/admin`** - home: approve or remove admin accounts, change the passcode,
-  and links to the other two pages.
+  and links to the other pages.
 - **`/admin/waiver`** (also `/waiver/admin`) - waiver charts, how many signers
   became members, and the waiver list.
 - **`/admin/members`** - members and sales from Squarespace.
+- **`/admin/rank-review`** - who signed up for a rank review, with their rank
+  and attendance from MatTracker.
 
 Moving between them happens in the page, so a passcode sign-in carries over;
 reloading asks for the passcode again. Sign-in offers **Sign in with Google**
@@ -307,6 +312,65 @@ kubectl -n gravitas patch secret app-secrets \
   -p '{"stringData":{"SPARTRACKER_WAIVER_TOKEN":"<token>"}}'
 kubectl -n gravitas rollout restart deploy/backend
 ```
+
+## Rank Review (Squarespace and MatTracker)
+
+The rank review page (`/admin/rank-review`) lists who signed up for each rank
+review, with the rank they hold now and how much they have trained.
+
+- **Sign-ups** come from Squarespace: every paid order for a product with
+  "Rank Review" in its name, the same rule the sales chart uses. Each
+  differently named product is its own review, so name them apart ("Rank
+  Review - December") and pick one from the list; the one with the latest
+  sign-up shows first. Refunded sign-ups are left out. Anything the buyer
+  filled in on the product's form, or the variant they chose, is shown too.
+- **Rank and classes** come from MatTracker's `GET /api/roster`: belt and
+  stripes (degrees on a black belt), when that rank was given, classes since
+  then, classes in the last 30 and 90 days, and the last class. Classes are
+  door check-ins, one per class, so they are only as complete as check-ins are.
+  "Rank since" reads "Not recorded" for someone still on the first rank they
+  entered in MatTracker - nothing recorded when they were given it.
+
+### How a sign-up is matched to a member
+
+Squarespace knows who paid, not who is being reviewed - a parent pays for a
+child. In order:
+
+1. A name typed into the product's form that matches a member wins.
+2. Otherwise everyone MatTracker has under the order's email: the buyer, and
+   any children on their waiver. More than one is shown as a row each, marked
+   "One of N people on this email".
+3. An email MatTracker has never seen falls back to the buyer's name, marked
+   "Matched by name".
+4. Otherwise the row says **Not found** - usually someone who has no waiver on
+   file, or who uses a different email in each place.
+
+To make family sign-ups exact, add a "Student name" field to the rank review
+product's form in Squarespace.
+
+### Setup
+
+It needs `SQUARESPACE_API_KEY` (see below) and a token of its own for
+MatTracker, separate from the waiver token: that one may only create members,
+this one may only read the roster.
+
+| Variable | Purpose |
+| --- | --- |
+| `SPARTRACKER_ROSTER_TOKEN` | MatTracker's `ROSTER_API_TOKEN` - in `app-secrets` |
+| `SPARTRACKER_ROSTER_URL` | The roster endpoint. Defaults to `/api/roster` at the address in `SPARTRACKER_WAIVER_URL` |
+
+Generate a token (`openssl rand -hex 32`), set it in MatTracker as
+`ROSTER_API_TOKEN`, then give this app the same value:
+
+```bash
+kubectl -n gravitas patch secret app-secrets \
+  -p '{"stringData":{"SPARTRACKER_ROSTER_TOKEN":"<token>"}}'
+kubectl -n gravitas rollout restart deploy/backend
+```
+
+Without the token, or while MatTracker is not answering, the page still lists
+the sign-ups and says the ranks are missing. The roster is cached for five
+minutes; **Refresh** fetches both it and the Squarespace orders again.
 
 ## Admin Dashboard
 

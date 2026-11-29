@@ -59,6 +59,10 @@ services:
       # local run never creates accounts in the real MatTracker.
       SPARTRACKER_WAIVER_URL: "${SPARTRACKER_WAIVER_URL:-}"
       SPARTRACKER_WAIVER_TOKEN: "${SPARTRACKER_WAIVER_TOKEN:-}"
+      # Read-only MatTracker roster for the rank review page. Unset, the page
+      # lists Squarespace sign-ups without ranks or attendance.
+      SPARTRACKER_ROSTER_URL: "${SPARTRACKER_ROSTER_URL:-}"
+      SPARTRACKER_ROSTER_TOKEN: "${SPARTRACKER_ROSTER_TOKEN:-}"
     depends_on:
       db:
         condition: service_healthy
