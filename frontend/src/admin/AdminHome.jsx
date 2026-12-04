@@ -17,7 +17,7 @@ const SECTIONS = [
   {
     to: "/admin/rank-review",
     title: "Rank review",
-    text: "Who signed up for a rank review, with their rank and attendance from MatTracker.",
+    text: "Who signed up for a rank review, with their rank and attendance from MatIQ.",
   },
 ];
 

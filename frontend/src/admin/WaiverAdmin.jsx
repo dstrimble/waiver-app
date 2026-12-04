@@ -161,17 +161,17 @@ export default function WaiverAdmin({ auth }) {
     }
   }
 
-  // MatTracker treats a repeat as a no-op, so sending again is always safe.
+  // MatIQ treats a repeat as a no-op, so sending again is always safe.
   async function sendToMatTracker(row) {
     setRowBusy(`mattracker-${row.id}`);
     setRowError("");
     setRowNotice(null);
     try {
       await adminSendToMatTracker(auth, row.id);
-      setRowNotice({ text: `${row.name} is set up in MatTracker.` });
+      setRowNotice({ text: `${row.name} is set up in MatIQ.` });
       await loadWaivers(dateRange.start, dateRange.end);
     } catch (err) {
-      setRowError(err.message || "Could not send to MatTracker.");
+      setRowError(err.message || "Could not send to MatIQ.");
       await loadWaivers(dateRange.start, dateRange.end);
     } finally {
       setRowBusy("");
@@ -207,8 +207,8 @@ export default function WaiverAdmin({ auth }) {
     setPaperOpen(false);
     setPaperNotice(
       emailed
-        ? `Saved ${name}'s paper waiver. It gets the same PDF email and MatTracker setup as an online one.`
-        : `Saved ${name}'s paper waiver. There's no email on it, so only the gym gets the PDF and no MatTracker account is set up.`
+        ? `Saved ${name}'s paper waiver. It gets the same PDF email and MatIQ setup as an online one.`
+        : `Saved ${name}'s paper waiver. There's no email on it, so only the gym gets the PDF and no MatIQ account is set up.`
     );
     const [rows] = await Promise.all([loadWaivers(dateRange.start, dateRange.end), loadStats()]);
     const saved = rows?.find((row) => ids.map(String).includes(String(row.id)));
@@ -539,13 +539,13 @@ export default function WaiverAdmin({ auth }) {
                       : "Not sent yet"}
               </p>
               <p>
-                <strong>MatTracker:</strong>{" "}
+                <strong>MatIQ:</strong>{" "}
                 {selectedWaiver.mattracker_synced_at
                   ? `Account set up ${toDisplayDate(selectedWaiver.mattracker_synced_at)}`
                   : selectedWaiver.mattracker_error
                     ? `Not set up - ${selectedWaiver.mattracker_error}`
                     : selectedWaiver.mattracker_eligible === false
-                      ? "Not sent - signed before MatTracker sync"
+                      ? "Not sent - signed before MatIQ sync"
                       : "Pending"}
               </p>
 
@@ -580,13 +580,13 @@ export default function WaiverAdmin({ auth }) {
                     !selectedWaiver.email
                   }
                   onClick={() => sendToMatTracker(selectedWaiver)}
-                  title="Set up this person's MatTracker account now. Safe to repeat."
+                  title="Set up this person's MatIQ account now. Safe to repeat."
                 >
                   {rowBusy === `mattracker-${selectedWaiver.id}`
                     ? "Sending..."
                     : selectedWaiver.mattracker_synced_at
-                      ? "Send to MatTracker again"
-                      : "Send to MatTracker"}
+                      ? "Send to MatIQ again"
+                      : "Send to MatIQ"}
                 </button>
                 {selectedWaiver.archived_at ? (
                   <button

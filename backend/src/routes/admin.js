@@ -288,7 +288,7 @@ adminRouter.post("/waivers/:id/followup", requireAdmin, async (req, res) => {
   }
 });
 
-/** Send one waiver to MatTracker now - a retry that ran out, or a second go. */
+/** Send one waiver to MatIQ now - a retry that ran out, or a second go. */
 adminRouter.post("/waivers/:id/mattracker", requireAdmin, async (req, res) => {
   const id = parseId(req.params.id);
   if (!id) return res.status(400).json({ error: "Invalid waiver id." });
@@ -305,19 +305,19 @@ adminRouter.post("/waivers/:id/mattracker", requireAdmin, async (req, res) => {
       case "no-email":
         return res.status(400).json({ error: "This waiver has no email address." });
       case "disabled":
-        return res.status(503).json({ error: "MatTracker sync is not set up on this server." });
+        return res.status(503).json({ error: "MatIQ sync is not set up on this server." });
       default:
-        return res.status(500).json({ error: "Could not send to MatTracker." });
+        return res.status(500).json({ error: "Could not send to MatIQ." });
     }
   } catch (err) {
-    console.error(`Manual MatTracker send for waiver ${id} failed:`, err);
-    return res.status(502).json({ error: `Could not send to MatTracker: ${err.message}` });
+    console.error(`Manual MatIQ send for waiver ${id} failed:`, err);
+    return res.status(502).json({ error: `Could not send to MatIQ: ${err.message}` });
   }
 });
 
 /**
  * Store a paper waiver, typed in by an admin, with the photo of the signed
- * page as its signature - then email it and set up MatTracker like any other.
+ * page as its signature - then email it and set up MatIQ like any other.
  */
 adminRouter.post("/paper-waivers", requireAdmin, async (req, res) => {
   const { signer, participants } = readSubmission(req.body);
@@ -409,7 +409,7 @@ adminRouter.get("/members", requireAdmin, squarespaceRoute(getMembersAndSales));
 /** Waiver signers who became members, for the waiver page. */
 adminRouter.get("/conversion", requireAdmin, squarespaceRoute(getConversion));
 
-/** Who signed up for each rank review, with their rank and attendance from MatTracker. */
+/** Who signed up for each rank review, with their rank and attendance from MatIQ. */
 adminRouter.get("/rank-review", requireAdmin, squarespaceRoute(getRankReview));
 
 /** One rank review's sign-ups as a PDF to print; ?product= picks it, newest otherwise. */

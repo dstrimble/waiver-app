@@ -30,7 +30,7 @@ function order(name, email, extra = {}, item = {}) {
   };
 }
 
-// Roster rows in the shape MatTracker sends.
+// Roster rows in the shape MatIQ sends.
 function member(name, email, extra = {}) {
   return {
     member: name.toLowerCase().replace(/ /g, "_"),
@@ -51,7 +51,7 @@ function member(name, email, extra = {}) {
 }
 
 describe("rank review sign-ups", () => {
-  it("lists who signed up with the rank and attendance MatTracker has for their email", () => {
+  it("lists who signed up with the rank and attendance MatIQ has for their email", () => {
     const [event] = buildRankReview([order("Pat Lee", "pat@example.com")], [member("Pat Lee", "pat@example.com")]);
 
     expect(event).toMatchObject({ product: "Rank Review - December", places: 1, found: 1 });
@@ -93,7 +93,7 @@ describe("rank review sign-ups", () => {
     const orders = typed.map((value, i) =>
       order(`Person ${i}`, `p${i}@example.com`, {}, { answers: [{ label: "Current Belt Rank with tips", value }] })
     );
-    // MatTracker says black belt for the first one: the form still decides.
+    // MatIQ says black belt for the first one: the form still decides.
     const roster = [member("Person 0", "p0@example.com", { belt: "black", belt_tips: 2 })];
 
     const [event] = buildRankReview(orders, roster);
@@ -223,7 +223,7 @@ describe("rank review sign-ups", () => {
     expect(event.signups[0].members.map((m) => m.name)).toEqual(["Max Lee"]);
   });
 
-  it("falls back to the buyer's name when MatTracker has a different email", () => {
+  it("falls back to the buyer's name when MatIQ has a different email", () => {
     const [event] = buildRankReview(
       [order("pat  lee", "work@example.com")],
       [member("Pat Lee", "pat@example.com")]
@@ -232,14 +232,14 @@ describe("rank review sign-ups", () => {
     expect(event.signups[0]).toMatchObject({ matchedBy: "name", members: [{ name: "Pat Lee" }] });
   });
 
-  it("says so when nobody in MatTracker matches", () => {
+  it("says so when nobody in MatIQ matches", () => {
     const [event] = buildRankReview([order("New Person", "new@example.com")], [member("Pat Lee", "pat@example.com")]);
 
     expect(event.found).toBe(0);
     expect(event.signups[0]).toMatchObject({ matchedBy: null, members: [] });
   });
 
-  it("does not hand over a member's email or MatTracker key", () => {
+  it("does not hand over a member's email or MatIQ key", () => {
     const [event] = buildRankReview([order("Pat Lee", "pat@example.com")], [member("Pat Lee", "pat@example.com")]);
 
     expect(Object.keys(event.signups[0].members[0])).not.toEqual(expect.arrayContaining(["email", "member"]));
@@ -312,7 +312,7 @@ describe("GET /api/admin/rank-review", () => {
     expect(res.status).toBe(401);
   });
 
-  it("joins Squarespace sign-ups to the MatTracker roster", async () => {
+  it("joins Squarespace sign-ups to the MatIQ roster", async () => {
     const fetchMock = stubFetch();
 
     const res = await auth(request(createApp()).get("/api/admin/rank-review"));
@@ -329,7 +329,7 @@ describe("GET /api/admin/rank-review", () => {
       matchedBy: "form",
       members: [{ name: "Pat Lee", belt: "blue", beltTips: 2 }],
     });
-    // The roster is read from MatTracker's own address, with the roster token.
+    // The roster is read from MatIQ's own address, with the roster token.
     const rosterCall = fetchMock.mock.calls.find(([url]) => String(url).includes("mattracker"));
     expect(rosterCall[0]).toBe("https://mattracker.example.com/api/roster");
     expect(rosterCall[1].headers.Authorization).toBe("Bearer roster-token");
@@ -356,7 +356,7 @@ describe("GET /api/admin/rank-review", () => {
     expect(res.status).toBe(404);
   });
 
-  it("still lists sign-ups when MatTracker is not connected", async () => {
+  it("still lists sign-ups when MatIQ is not connected", async () => {
     delete process.env.SPARTRACKER_ROSTER_TOKEN;
     const fetchMock = stubFetch();
 
@@ -367,14 +367,14 @@ describe("GET /api/admin/rank-review", () => {
     expect(fetchMock.mock.calls.every(([url]) => String(url).includes("squarespace.com"))).toBe(true);
   });
 
-  it("still lists sign-ups, and says why there are no ranks, when MatTracker fails", async () => {
+  it("still lists sign-ups, and says why there are no ranks, when MatIQ fails", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     stubFetch({ ok: false, status: 503 });
 
     const res = await auth(request(createApp()).get("/api/admin/rank-review"));
 
     expect(res.status).toBe(200);
-    expect(res.body.matTracker.error).toMatch(/MatTracker/);
+    expect(res.body.matTracker.error).toMatch(/MatIQ/);
     expect(res.body.events[0].signups).toHaveLength(1);
   });
 
@@ -402,7 +402,7 @@ describe("the rank review PDF", () => {
     const { columns, rows } = rankReviewTable(event, { withRanks: true });
 
     expect(columns.map((c) => c.label)).toEqual([
-      "Signed up", "On", "In MatTracker", "Rank now", "Rank since", "Classes since", "Last 30 days", "Last 90 days", "Last class",
+      "Signed up", "On", "In MatIQ", "Rank now", "Rank since", "Classes since", "Last 30 days", "Last 90 days", "Last class",
     ]);
     const text = rows.map((row) => row.map((cell) => cell.text));
     expect(text).toHaveLength(3);
@@ -411,7 +411,7 @@ describe("the rank review PDF", () => {
     expect(rows.find((r) => r[2].text === "Max Roe")[2].note).toBe("One of 2 people on this email");
   });
 
-  it("prints sign-ups alone when MatTracker did not answer", () => {
+  it("prints sign-ups alone when MatIQ did not answer", () => {
     const { columns } = rankReviewTable(event, { withRanks: false });
     expect(columns.map((c) => c.label)).toEqual(["Signed up", "On"]);
   });

@@ -67,7 +67,7 @@ const show = (data) => render(<RankReviewSection data={data} loading={false} err
 const cellsOf = (row) => within(row).getAllByRole("cell").map((c) => c.textContent);
 
 describe("RankReviewSection", () => {
-  it("lists each sign-up with the rank and classes MatTracker has", () => {
+  it("lists each sign-up with the rank and classes MatIQ has", () => {
     show(DATA);
 
     const cells = cellsOf(screen.getByRole("row", { name: /^pat lee/i }));
@@ -88,11 +88,11 @@ describe("RankReviewSection", () => {
     expect(cellsOf(rows[1])[3]).toBe("White, 1 stripe");
   });
 
-  it("says when a sign-up is nobody MatTracker knows", () => {
+  it("says when a sign-up is nobody MatIQ knows", () => {
     show(DATA);
 
     expect(cellsOf(screen.getByRole("row", { name: /^new person/i }))[2]).toBe("Not found");
-    expect(screen.getByText("Found in MatTracker").previousSibling).toHaveTextContent("2");
+    expect(screen.getByText("Found in MatIQ").previousSibling).toHaveTextContent("2");
   });
 
   it("switches between reviews, newest first", () => {
@@ -114,16 +114,16 @@ describe("RankReviewSection", () => {
     expect(cellsOf(screen.getByRole("row", { name: /^pat lee/i }))[2]).toBe("Student name: Pat Lee");
   });
 
-  it("still lists sign-ups without MatTracker, and says what is missing", () => {
+  it("still lists sign-ups without MatIQ, and says what is missing", () => {
     show({ ...DATA, matTracker: { configured: false } });
 
-    expect(screen.getByText(/MatTracker is not connected/)).toBeInTheDocument();
+    expect(screen.getByText(/MatIQ is not connected/)).toBeInTheDocument();
     expect(screen.queryByRole("columnheader", { name: "Rank now" })).not.toBeInTheDocument();
     expect(cellsOf(screen.getByRole("row", { name: /^pat lee/i }))).toHaveLength(2);
   });
 
-  it("shows why ranks are missing when MatTracker did not answer", () => {
-    show({ ...DATA, matTracker: { configured: true, error: "Could not load ranks and attendance from MatTracker." } });
+  it("shows why ranks are missing when MatIQ did not answer", () => {
+    show({ ...DATA, matTracker: { configured: true, error: "Could not load ranks and attendance from MatIQ." } });
 
     expect(screen.getByText(/Could not load ranks/)).toBeInTheDocument();
     expect(screen.queryByRole("columnheader", { name: "Rank now" })).not.toBeInTheDocument();

@@ -1,12 +1,12 @@
 // Who signed up for each rank review on Squarespace, with the rank they hold
-// now and how much they have trained, from MatTracker.
+// now and how much they have trained, from MatIQ.
 //
 // A rank review is any product with "Rank Review" in its name - the same rule
 // the sales chart uses for events. Each differently named product is its own
 // review ("Rank Review - December"), listed newest first.
 const RANK_REVIEW = /rank review/i;
 
-// MatTracker's belts, lowest first.
+// MatIQ's belts, lowest first.
 const BELTS = ["white", "blue", "purple", "brown", "black"];
 const NO_RANK = BELTS.length * 100;
 const UNKNOWN = NO_RANK + 1;
@@ -46,7 +46,7 @@ function byRank(a, b) {
 
 /**
  * Where a sign-up sorts: by the rank on its form; failing that by its
- * lowest-ranked member in MatTracker; and last when neither gives a rank.
+ * lowest-ranked member in MatIQ; and last when neither gives a rank.
  */
 function signupOrder(signup) {
   if (signup.formRankOrder != null) return signup.formRankOrder;
@@ -77,7 +77,7 @@ function toMember(row) {
 
 /**
  * One row for each person a sign-up may be for, in rank order: the rank on the
- * sign-up form when there is one, the member's rank in MatTracker otherwise.
+ * sign-up form when there is one, the member's rank in MatIQ otherwise.
  * The page sorts its rows the same way, from the same two numbers.
  */
 export function rankReviewRows(event) {
@@ -90,12 +90,12 @@ export function rankReviewRows(event) {
 }
 
 /**
- * The MatTracker members one sign-up is for, and how they were found.
+ * The MatIQ members one sign-up is for, and how they were found.
  *
  * Squarespace knows who paid, not who is being reviewed - a parent pays for a
  * child. So: a name typed into the product's form wins; otherwise everyone
  * under the buyer's email is shown, the buyer and any children on their
- * waiver; and an email MatTracker has never seen falls back to the buyer's
+ * waiver; and an email MatIQ has never seen falls back to the buyer's
  * name. More than one member back means "one of these", not all of them.
  */
 function findMembers(order, item, roster) {
