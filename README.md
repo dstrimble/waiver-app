@@ -337,14 +337,23 @@ review, with the rank they hold now and how much they have trained.
 Squarespace knows who paid, not who is being reviewed - a parent pays for a
 child. In order:
 
-1. A name typed into the product's form that matches a member wins.
+1. A name typed into the product's form that MatIQ has exactly wins.
 2. Otherwise everyone MatIQ has under the order's email: the buyer, and
-   any children on their waiver. More than one is shown as a row each, marked
-   "One of N people on this email".
-3. An email MatIQ has never seen falls back to the buyer's name, marked
-   "Matched by name".
-4. Otherwise the row says **Not found** - usually someone who has no waiver on
-   file, or who uses a different email in each place.
+   any children on their waiver. If the form mentions one of them, even by
+   first name ("Jennifer - blue 1 tip"), only that one is shown; otherwise each
+   gets a row, marked "One of N people on this email". Gmail addresses match
+   with or without dots and plus tags.
+3. An email MatIQ has never seen falls back to names: one on the form that is
+   close to a member's, then the buyer's own, marked "Matched by name".
+4. A name that is only close - a nickname (Mike / Michael), a middle name or
+   second surname left out, an initial, one typo - is marked "Similar name,
+   different email; check it is them". At most three people are offered.
+5. Otherwise the row says **Not found** - usually someone who has no waiver on
+   file, or who is written quite differently in each place.
+
+A member's name is compared both as they are called in MatIQ and as their
+account was first named, and without regard to capitals, accents or
+apostrophes. The rules are in `backend/src/memberMatch.js`.
 
 To make family sign-ups exact, add a "Student name" field to the rank review
 product's form in Squarespace.
