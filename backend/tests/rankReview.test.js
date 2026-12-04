@@ -115,7 +115,37 @@ describe("rank review sign-ups", () => {
     const [event] = buildRankReview([order("Pat Lee", "pat@example.com")], roster);
 
     expect(event.signups[0].matchedBy).toBe("email");
-    expect(event.signups[0].members.map((m) => m.name)).toEqual(["Pat Lee", "Max Lee"]);
+    // The one with no rank on file goes after the one with a rank.
+    expect(event.signups[0].members.map((m) => m.name)).toEqual(["Max Lee", "Pat Lee"]);
+  });
+
+  it("lists sign-ups by rank, lowest first, then no rank on file, then not found", () => {
+    const roster = [
+      member("Ann Roe", "ann@example.com", { belt: "black", belt_tips: 1 }),
+      member("Bo Park", "bo@example.com", { belt: "blue", belt_tips: 3 }),
+      member("Cy Diaz", "cy@example.com", { belt: "blue", belt_tips: 0 }),
+      member("Di Kim", "di@example.com", { belt: null, belt_tips: null }),
+      member("Ed Fox", "ed@example.com", { belt: "white", belt_tips: 4 }),
+      member("Flo Ng", "flo@example.com", { belt: "Purple", belt_tips: 0 }),
+      member("Gus Ray", "gus@example.com", { belt: "blue", belt_tips: 3 }),
+    ];
+    const orders = [
+      order("Aaron New", "aaron@example.com"),
+      ...roster.map((m) => order(m.name, m.email)),
+    ];
+
+    const [event] = buildRankReview(orders, roster);
+
+    expect(event.signups.map((s) => s.name)).toEqual([
+      "Ed Fox",
+      "Cy Diaz",
+      "Bo Park",
+      "Gus Ray",
+      "Flo Ng",
+      "Ann Roe",
+      "Di Kim",
+      "Aaron New",
+    ]);
   });
 
   it("picks the person named on the sign-up form over the buyer", () => {
