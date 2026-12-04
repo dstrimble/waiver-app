@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { adminGetRankReview, adminGetRankReviewPdf } from "../api.js";
+import { adminAwardTip, adminGetRankReview, adminGetRankReviewPdf } from "../api.js";
 import RankReviewSection from "../components/RankReview.jsx";
 
 /** Rank review page: Squarespace sign-ups beside rank and attendance from MatIQ. */
@@ -37,6 +37,17 @@ export default function RankReviewAdmin({ auth }) {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
+  // The tip goes to MatIQ; then the page is read again so every row for that
+  // person shows the new rank. A refusal ("their rank has changed") also means
+  // the page is out of date, so it is read again before the reason is shown.
+  async function awardTip(member) {
+    try {
+      await adminAwardTip(auth, { member: member.member, belt: member.belt, beltTips: member.beltTips || 0 });
+    } finally {
+      await load();
+    }
+  }
+
   return (
     <RankReviewSection
       data={data}
@@ -44,6 +55,7 @@ export default function RankReviewAdmin({ auth }) {
       error={error}
       onRefresh={() => load(true)}
       onDownloadPdf={downloadPdf}
+      onAwardTip={awardTip}
     />
   );
 }

@@ -420,6 +420,114 @@ describe("GET /api/admin/rank-review", () => {
     expect(rosterCall[1].headers.Authorization).toBe("Bearer roster-token");
   });
 
+  describe("awarding a tip", () => {
+    const tip = (body) => auth(request(createApp()).post("/api/admin/rank-review/tip")).send(body);
+    const PAT_RANK = { member: "pat_lee", belt: "blue", beltTips: 2 };
+
+    function stubTip(status, body) {
+      const fetchMock = vi.fn((url) => {
+        if (String(url).includes("squarespace.com")) return Promise.resolve(squarespacePage);
+        if (String(url).endsWith("/api/rank/tip")) {
+          return Promise.resolve({ ok: status < 300, status, json: () => Promise.resolve(body) });
+        }
+        return Promise.resolve(rosterReply);
+      });
+      vi.stubGlobal("fetch", fetchMock);
+      return fetchMock;
+    }
+
+    beforeEach(() => {
+      process.env.SPARTRACKER_RANK_TOKEN = "rank-token";
+    });
+    afterEach(() => {
+      delete process.env.SPARTRACKER_RANK_TOKEN;
+    });
+
+    it("requires an admin", async () => {
+      stubTip(200, {});
+      const res = await request(createApp()).post("/api/admin/rank-review/tip").send(PAT_RANK);
+      expect(res.status).toBe(401);
+    });
+
+    it("tells the page whether tips can be awarded, and which member each row is", async () => {
+      stubFetch();
+      const on = await auth(request(createApp()).get("/api/admin/rank-review"));
+      expect(on.body.matTracker.canAwardTips).toBe(true);
+      expect(on.body.events[0].signups[0].members[0].member).toBe("pat_lee");
+
+      delete process.env.SPARTRACKER_RANK_TOKEN;
+      const off = await auth(request(createApp()).get("/api/admin/rank-review"));
+      expect(off.body.matTracker.canAwardTips).toBe(false);
+    });
+
+    it("sends MatIQ the member and the rank on show, with the rank token", async () => {
+      const fetchMock = stubTip(200, {
+        status: "awarded", member: "pat_lee", name: "Pat Lee", belt: "blue", belt_tips: 3,
+        rank_since: "2026-12-04T19:30:00-06:00",
+      });
+
+      const res = await tip(PAT_RANK);
+
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({
+        status: "awarded",
+        rank: { member: "pat_lee", name: "Pat Lee", belt: "blue", beltTips: 3, rankSince: "2026-12-04T19:30:00-06:00" },
+      });
+      const [url, options] = fetchMock.mock.calls.find(([u]) => String(u).endsWith("/api/rank/tip"));
+      expect(url).toBe("https://mattracker.example.com/api/rank/tip");
+      expect(options.method).toBe("POST");
+      expect(options.headers.Authorization).toBe("Bearer rank-token");
+      expect(JSON.parse(options.body)).toEqual({
+        member: "pat_lee",
+        from: { belt: "blue", belt_tips: 2 },
+        awarded_by: "passcode",
+      });
+    });
+
+    it("reads the roster afresh after a tip", async () => {
+      const fetchMock = stubTip(200, { status: "awarded", member: "pat_lee", belt: "blue", belt_tips: 3 });
+      const rosterCalls = () => fetchMock.mock.calls.filter(([u]) => String(u).endsWith("/api/roster")).length;
+
+      await auth(request(createApp()).get("/api/admin/rank-review"));
+      await auth(request(createApp()).get("/api/admin/rank-review"));
+      expect(rosterCalls()).toBe(1);
+
+      await tip(PAT_RANK);
+      await auth(request(createApp()).get("/api/admin/rank-review"));
+      expect(rosterCalls()).toBe(2);
+    });
+
+    it("adds nothing when MatIQ says the rank has moved, and says so", async () => {
+      stubTip(409, { status: "rank_changed", member: "pat_lee", name: "Pat Lee", belt: "blue", belt_tips: 3 });
+
+      const res = await tip(PAT_RANK);
+
+      expect(res.status).toBe(409);
+      expect(res.body).toMatchObject({ status: "rank_changed", rank: { belt: "blue", beltTips: 3 } });
+      expect(res.body.error).toMatch(/has changed since this page loaded/);
+    });
+
+    it("does not ask MatIQ for a fifth tip, or for anything without a rank", async () => {
+      const fetchMock = stubTip(200, {});
+
+      expect((await tip({ member: "pat_lee", belt: "blue", beltTips: 4 })).status).toBe(409);
+      expect((await tip({ member: "pat_lee", belt: "black", beltTips: 6 })).status).toBe(409);
+      expect((await tip({ member: "pat_lee" })).status).toBe(400);
+      expect((await tip({ belt: "blue", beltTips: 2 })).status).toBe(400);
+      expect(fetchMock.mock.calls.some(([u]) => String(u).endsWith("/api/rank/tip"))).toBe(false);
+    });
+
+    it("says so when tips are not set up, or MatIQ is not answering", async () => {
+      stubTip(500, {});
+      expect((await tip(PAT_RANK)).status).toBe(502);
+
+      delete process.env.SPARTRACKER_RANK_TOKEN;
+      const off = await tip(PAT_RANK);
+      expect(off.status).toBe(503);
+      expect(off.body.error).toBe("Awarding tips is not set up.");
+    });
+  });
+
   it("hands back the newest rank review as a PDF to download", async () => {
     stubFetch();
 

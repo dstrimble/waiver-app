@@ -378,6 +378,37 @@ kubectl -n gravitas patch secret app-secrets \
 kubectl -n gravitas rollout restart deploy/backend
 ```
 
+### Awarding a tip
+
+Each row found in MatIQ has a **+1 tip** button (**+1 degree** on a black
+belt). It asks first, then adds one tip to that person's rank in MatIQ, where
+it shows on their profile and goes into their rank history.
+
+- It only ever adds one tip. A full belt (four tips, six degrees) has no
+  button: the next belt is given in MatIQ, not from this list.
+- The tip is added to the rank the page was showing. If that rank has changed
+  since - somebody else awarded it, or the button was pressed twice - nothing
+  is added and the page says so.
+- There is no undo here; a tip given by mistake is corrected in MatIQ.
+
+It needs a third token, so that reading ranks never means changing them:
+
+| Variable | Purpose |
+| --- | --- |
+| `SPARTRACKER_RANK_TOKEN` | MatIQ's `RANK_API_TOKEN` - in `app-secrets` |
+| `SPARTRACKER_RANK_URL` | The tip endpoint. Defaults to `/api/rank/tip` at MatIQ's address |
+
+Generate a token (`openssl rand -hex 32`), set it in MatIQ as
+`RANK_API_TOKEN`, then give this app the same value:
+
+```bash
+kubectl -n gravitas patch secret app-secrets \
+  -p '{"stringData":{"SPARTRACKER_RANK_TOKEN":"<token>"}}'
+kubectl -n gravitas rollout restart deploy/backend
+```
+
+Without it the page shows ranks and has no button.
+
 Without the token, or while MatIQ is not answering, the page still lists
 the sign-ups and says the ranks are missing. The roster is cached for five
 minutes; **Refresh** fetches both it and the Squarespace orders again.

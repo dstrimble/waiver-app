@@ -18,6 +18,9 @@ secret:
   # Read-only bearer token MatIQ issued for /api/roster (its
   # ROSTER_API_TOKEN): ranks and attendance on the rank review page.
   spartrackerRosterToken: ""
+  # Bearer token MatIQ issued for /api/rank/tip (its RANK_API_TOKEN):
+  # awarding a tip from the rank review page.
+  spartrackerRankToken: ""
 
 # Non-secret waiver-email settings, passed straight through as backend env vars.
 # Blank values are omitted, and the email leaves out the matching section.
