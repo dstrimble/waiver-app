@@ -563,6 +563,93 @@ describe("GET /api/admin/rank-review", () => {
       expect(fetchMock.mock.calls.some(([u]) => String(u).endsWith("/api/rank/tip"))).toBe(false);
     });
 
+    describe("undo", () => {
+      const undo = (body) => auth(request(createApp()).post("/api/admin/rank-review/undo")).send(body);
+
+      function stubUndo(status, body) {
+        const fetchMock = vi.fn((url) => {
+          if (String(url).includes("squarespace.com")) return Promise.resolve(squarespacePage);
+          if (String(url).endsWith("/api/rank/undo")) {
+            return Promise.resolve({ ok: status < 300, status, json: () => Promise.resolve(body) });
+          }
+          return Promise.resolve(rosterReply);
+        });
+        vi.stubGlobal("fetch", fetchMock);
+        return fetchMock;
+      }
+
+      it("requires an admin", async () => {
+        stubUndo(200, {});
+        const res = await request(createApp()).post("/api/admin/rank-review/undo").send(PAT_RANK);
+        expect(res.status).toBe(401);
+      });
+
+      it("asks MatIQ to take the step back from the rank on show, and reads the roster afresh", async () => {
+        const fetchMock = stubUndo(200, { status: "undone", member: "pat_lee", name: "Pat Lee", belt: "blue", belt_tips: 2 });
+        await auth(request(createApp()).get("/api/admin/rank-review"));
+
+        const res = await undo({ member: "pat_lee", belt: "blue", beltTips: 3 });
+
+        expect(res.status).toBe(200);
+        expect(res.body).toMatchObject({ status: "undone", rank: { belt: "blue", beltTips: 2 } });
+        const [url, options] = fetchMock.mock.calls.find(([u]) => String(u).endsWith("/api/rank/undo"));
+        expect(url).toBe("https://mattracker.example.com/api/rank/undo");
+        expect(options.headers.Authorization).toBe("Bearer rank-token");
+        expect(JSON.parse(options.body)).toEqual({ member: "pat_lee", from: { belt: "blue", belt_tips: 3 } });
+
+        await auth(request(createApp()).get("/api/admin/rank-review"));
+        expect(fetchMock.mock.calls.filter(([u]) => String(u).endsWith("/api/roster"))).toHaveLength(2);
+      });
+
+      it("hands back no rank when the step undone was their first", async () => {
+        stubUndo(200, { status: "undone", member: "pat_lee", name: "Pat Lee", belt: null, belt_tips: null });
+
+        const res = await undo({ member: "pat_lee", belt: "blue", beltTips: 3 });
+
+        expect(res.body.rank).toMatchObject({ belt: null, beltTips: null });
+      });
+
+      it("says so when there is nothing to undo, or the rank has moved", async () => {
+        stubUndo(409, { status: "nothing_to_undo", member: "pat_lee", belt: "blue", belt_tips: 3 });
+        const nothing = await undo({ member: "pat_lee", belt: "blue", beltTips: 3 });
+        expect(nothing.status).toBe(409);
+        expect(nothing.body.error).toBe("There is nothing to undo for them.");
+
+        stubUndo(409, { status: "rank_changed", member: "pat_lee", belt: "blue", belt_tips: 4 });
+        const moved = await undo({ member: "pat_lee", belt: "blue", beltTips: 3 });
+        expect(moved.body.error).toMatch(/Nothing was undone/);
+      });
+
+      it("needs a member and the rank they hold", async () => {
+        const fetchMock = stubUndo(200, {});
+
+        expect((await undo({ member: "pat_lee" })).status).toBe(400);
+        expect((await undo({ belt: "blue", beltTips: 3 })).status).toBe(400);
+        expect(fetchMock.mock.calls.some(([u]) => String(u).endsWith("/api/rank/undo"))).toBe(false);
+      });
+
+      it("offers undo for a step given in the last day, and not for an older one", async () => {
+        const step = (hoursAgo, from) => ({
+          at: new Date(Date.now() - hoursAgo * 3600 * 1000).toISOString(),
+          from,
+        });
+        const roster = [
+          member("Pat Lee", "pat@example.com", { review_step: step(1, { belt: "blue", belt_tips: 1 }) }),
+          member("Sam Hill", "sam@example.com", { review_step: step(1, null) }),
+          member("Ann Roe", "ann@example.com", { review_step: step(30, { belt: "blue", belt_tips: 1 }) }),
+          member("Bo Park", "bo@example.com"),
+        ];
+
+        const [event] = buildRankReview(roster.map((m) => order(m.name, m.email)), roster);
+        const undoFor = Object.fromEntries(event.signups.map((s) => [s.name, s.members[0].undo]));
+
+        expect(undoFor["Pat Lee"]).toMatchObject({ from: { belt: "blue", beltTips: 1 } });
+        expect(undoFor["Sam Hill"]).toMatchObject({ from: null });
+        expect(undoFor["Ann Roe"]).toBeNull();
+        expect(undoFor["Bo Park"]).toBeNull();
+      });
+    });
+
     it("says so when tips are not set up, or MatIQ is not answering", async () => {
       stubTip(500, {});
       expect((await tip(PAT_RANK)).status).toBe(502);

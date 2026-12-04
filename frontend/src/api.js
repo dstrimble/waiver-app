@@ -113,6 +113,15 @@ export function adminAwardTip(auth, rank) {
   }).then(handle);
 }
 
+/** Take back the last step given to a member here: { member, belt, beltTips } is the rank shown now. */
+export function adminUndoRank(auth, rank) {
+  return fetch("/api/admin/rank-review/undo", {
+    method: "POST",
+    headers: { ...authHeaders(auth), "Content-Type": "application/json" },
+    body: JSON.stringify(rank),
+  }).then(handle);
+}
+
 /** One rank review as a PDF: resolves to { blob, filename }. */
 export async function adminGetRankReviewPdf(auth, product) {
   const res = await fetch(`/api/admin/rank-review/pdf?product=${encodeURIComponent(product)}`, {
