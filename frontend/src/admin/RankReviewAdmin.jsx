@@ -37,12 +37,17 @@ export default function RankReviewAdmin({ auth }) {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
-  // The tip goes to MatIQ; then the page is read again so every row for that
-  // person shows the new rank. A refusal ("their rank has changed") also means
-  // the page is out of date, so it is read again before the reason is shown.
-  async function awardTip(member) {
+  // The new rank goes to MatIQ; then the page is read again so every row for
+  // that person shows it. A refusal ("their rank has changed") also means the
+  // page is out of date, so it is read again before the reason is shown.
+  // Somebody with a rank moves a step up from it; somebody with none in MatIQ
+  // is given `to`, worked out from their sign-up form.
+  async function awardTip(member, to) {
+    const rank = member.belt
+      ? { member: member.member, belt: member.belt, beltTips: member.beltTips || 0 }
+      : { member: member.member, belt: null, to };
     try {
-      await adminAwardTip(auth, { member: member.member, belt: member.belt, beltTips: member.beltTips || 0 });
+      await adminAwardTip(auth, rank);
     } finally {
       await load();
     }

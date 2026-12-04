@@ -41,6 +41,14 @@ export function formRankOrder(answers = []) {
   return null;
 }
 
+/** The rank typed on the form as { belt, beltTips }, tips held to what the belt carries; or null. */
+export function formRank(answers = []) {
+  const order = formRankOrder(answers);
+  if (order == null) return null;
+  const belt = BELTS[Math.floor(order / 100)];
+  return { belt, beltTips: Math.min(order % 100, belt === "black" ? 6 : 4) };
+}
+
 /** Lowest rank first; then people with no rank on file; by name within a rank. */
 function byRank(a, b) {
   return rankOrder(a) - rankOrder(b) || a.name.localeCompare(b.name);
@@ -104,6 +112,8 @@ export function buildRankReview(orders, roster = []) {
         paid: item.paid,
         answers: item.answers || [],
         formRankOrder: formRankOrder(item.answers),
+        // What a first rank in MatIQ is worked out from, for somebody with none there.
+        formRank: formRank(item.answers),
         matchedBy,
         members: members.map(toMember).sort(byRank),
       });

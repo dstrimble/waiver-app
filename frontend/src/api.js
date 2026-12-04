@@ -101,7 +101,10 @@ export function adminGetRankReview(auth, { refresh } = {}) {
   }).then(handle);
 }
 
-/** One more tip for a member, in MatIQ: { member, belt, beltTips } is the rank shown now. */
+/**
+ * One step up in rank for a member, in MatIQ: { member, belt, beltTips } is the
+ * rank shown now. For somebody with no rank there: { member, belt: null, to }.
+ */
 export function adminAwardTip(auth, rank) {
   return fetch("/api/admin/rank-review/tip", {
     method: "POST",
