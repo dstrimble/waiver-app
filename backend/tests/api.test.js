@@ -283,7 +283,7 @@ describe("waiver api", () => {
     expect(email.text).toContain("member-areas-4");
   });
 
-  describe("MatTracker in the confirmation email", () => {
+  describe("MatIQ in the confirmation email", () => {
     const CONFIG = {
       gymName: "Gravitas MMA",
       websiteUrl: "https://www.gravitasmartialarts.com/",
@@ -295,7 +295,7 @@ describe("waiver api", () => {
 
       expect(email.text).toContain("Your training videos");
       expect(email.text).toContain(
-        "You now have access to MatTracker at https://mattracker.trimblebarra.com, where you can watch your training videos."
+        "You now have access to MatIQ at https://mattracker.trimblebarra.com, where you can watch your training videos."
       );
       expect(email.text).toContain("Sign in with Google using jane@example.com.");
       expect(email.text).toContain("Once a coach tags you in a class video, it will show up there.");
@@ -327,8 +327,8 @@ describe("waiver api", () => {
         CONFIG
       );
 
-      expect(email.text).not.toContain("MatTracker");
-      expect(email.html).not.toContain("MatTracker");
+      expect(email.text).not.toContain("MatIQ");
+      expect(email.html).not.toContain("MatIQ");
     });
 
     it("leaves it out when MATTRACKER_URL is not set", async () => {
@@ -336,7 +336,7 @@ describe("waiver api", () => {
       delete process.env.MATTRACKER_URL;
 
       expect(getSiteConfig().mattrackerUrl).toBe("");
-      expect(buildMemberEmail(SUBMISSION, { ...CONFIG, mattrackerUrl: "" }).text).not.toContain("MatTracker");
+      expect(buildMemberEmail(SUBMISSION, { ...CONFIG, mattrackerUrl: "" }).text).not.toContain("MatIQ");
     });
 
     it("escapes the email address in the HTML", () => {
@@ -1448,7 +1448,7 @@ describe("google sign-in and admin approval", () => {
   });
 });
 
-describe("MatTracker account setup", () => {
+describe("MatIQ account setup", () => {
   const URL = "https://mattracker.example.com/api/waiver-signed";
   const auth = (req) => req.set("x-admin-passcode", "changeme");
   const ok = () => Promise.resolve({ ok: true, text: () => Promise.resolve("{}") });
@@ -1511,11 +1511,11 @@ describe("MatTracker account setup", () => {
     expect(payload.participants).toEqual([{ name: "Ada Adult" }]);
   });
 
-  it("sets up the MatTracker account right after a waiver is stored", async () => {
+  it("sets up the MatIQ account right after a waiver is stored", async () => {
     const res = await request(createApp()).post("/api/waivers").send(WAIVER_BODY);
 
     expect(res.status).toBe(201);
-    await waitFor("the MatTracker call", () => fetchMock.mock.calls.length === 1);
+    await waitFor("the MatIQ call", () => fetchMock.mock.calls.length === 1);
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toBe(URL);
     expect(init.method).toBe("POST");
@@ -1533,7 +1533,7 @@ describe("MatTracker account setup", () => {
     expect(stamped()[1]).toEqual([[42]]);
   });
 
-  it("records a MatTracker failure without failing the submission", async () => {
+  it("records a MatIQ failure without failing the submission", async () => {
     fetchMock.mockResolvedValue({ ok: false, status: 500, text: () => Promise.resolve("boom") });
 
     const res = await request(createApp()).post("/api/waivers").send(WAIVER_BODY);
@@ -1541,11 +1541,11 @@ describe("MatTracker account setup", () => {
     expect(res.status).toBe(201);
     const failure = () => queryMock.mock.calls.find(([sql]) => sql.includes("mattracker_error = $2"));
     await waitFor("the failure to be recorded", () => Boolean(failure()));
-    expect(failure()[1]).toEqual([[42], "MatTracker returned HTTP 500: boom"]);
+    expect(failure()[1]).toEqual([[42], "MatIQ returned HTTP 500: boom"]);
     expect(failure()[0]).toMatch(/mattracker_attempts = mattracker_attempts \+ 1/);
   });
 
-  it("does nothing when MatTracker is not configured", async () => {
+  it("does nothing when MatIQ is not configured", async () => {
     delete process.env.SPARTRACKER_WAIVER_TOKEN;
 
     const res = await request(createApp()).post("/api/waivers").send(WAIVER_BODY);
@@ -1556,7 +1556,7 @@ describe("MatTracker account setup", () => {
     expect(await syncPendingWaivers()).toMatchObject({ skipped: true });
   });
 
-  it("retries waivers that have not reached MatTracker yet", async () => {
+  it("retries waivers that have not reached MatIQ yet", async () => {
     queryMock.mockImplementation((sql) =>
       Promise.resolve(
         sql.includes("FROM waiver_submissions") && sql.includes("mattracker_attempts <")
@@ -1769,14 +1769,14 @@ describe("family waivers", () => {
     expect(queryMock).not.toHaveBeenCalled();
   });
 
-  it("sets up the whole family in MatTracker with one call", async () => {
+  it("sets up the whole family in MatIQ with one call", async () => {
     process.env.SPARTRACKER_WAIVER_URL = "https://mattracker.example.com/api/waiver-signed";
     process.env.SPARTRACKER_WAIVER_TOKEN = "waiver-token";
     const fetchMock = vi.fn(() => Promise.resolve({ ok: true, text: () => Promise.resolve("{}") }));
     vi.stubGlobal("fetch", fetchMock);
 
     await submitFamily();
-    await waitFor("the MatTracker call", () => fetchMock.mock.calls.length === 1);
+    await waitFor("the MatIQ call", () => fetchMock.mock.calls.length === 1);
 
     const body = JSON.parse(fetchMock.mock.calls[0][1].body);
     expect(body.signer).toEqual({ name: "Jane Smith", email: "jane@example.com" });
@@ -1895,7 +1895,7 @@ describe("paper waivers", () => {
     expect(gym.attachments[0].content.subarray(0, 5).toString()).toBe("%PDF-");
     expect(sendMailMock.mock.calls.some(([m]) => m.to === "jane@example.com")).toBe(true);
 
-    await waitFor("the MatTracker call", () => fetchMock.mock.calls.length === 1);
+    await waitFor("the MatIQ call", () => fetchMock.mock.calls.length === 1);
     const body = JSON.parse(fetchMock.mock.calls[0][1].body);
     expect(body.participants).toEqual([{ name: "Jane Smith" }, { name: "Max Smith" }]);
   });

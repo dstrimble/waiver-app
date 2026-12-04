@@ -1,8 +1,8 @@
 import { pool } from "./db.js";
 
-// Sets up MatTracker (spartracker) accounts for the people each waiver covers,
+// Sets up MatIQ (spartracker) accounts for the people each waiver covers,
 // so a member's account is waiting for them the first time they sign in with
-// Google. MatTracker keys the call on our waiver id, so sending the same
+// Google. MatIQ keys the call on our waiver id, so sending the same
 // waiver twice - a retry, or an admin pressing the button - changes nothing.
 //
 // The call happens after the waiver is stored and never fails a submission.
@@ -69,7 +69,7 @@ async function post(payload, config) {
     } catch {
       // the status is enough
     }
-    throw new Error(`MatTracker returned HTTP ${res.status}${detail ? `: ${detail}` : ""}`);
+    throw new Error(`MatIQ returned HTTP ${res.status}${detail ? `: ${detail}` : ""}`);
   }
 }
 
@@ -88,7 +88,7 @@ async function syncRows(rows, config) {
         [ids, message.slice(0, 1000)]
       );
     } catch (dbErr) {
-      console.error(`Could not record the MatTracker failure for waiver ${ids.join(", ")}:`, dbErr);
+      console.error(`Could not record the MatIQ failure for waiver ${ids.join(", ")}:`, dbErr);
     }
     throw new Error(message);
   }
@@ -104,7 +104,7 @@ async function syncRows(rows, config) {
 
 const ROW_COLUMNS = "id, name, parent_name, email, submitted_at, submission_id";
 
-// A retry or a manual send may start from one row of a family; MatTracker
+// A retry or a manual send may start from one row of a family; MatIQ
 // should still hear about the whole family, minus anyone archived since.
 async function withFamilies(rows) {
   const groups = new Map();
@@ -137,7 +137,7 @@ export async function syncNewWaiver(rowsOrRow) {
     await syncRows(rows, config);
   } catch (err) {
     const ids = rows.map((row) => row.id).join(", ");
-    console.error(`MatTracker setup for waiver ${ids} failed; it will be retried: ${err.message}`);
+    console.error(`MatIQ setup for waiver ${ids} failed; it will be retried: ${err.message}`);
   }
 }
 
@@ -154,7 +154,7 @@ const DUE_SQL = `
    LIMIT $2`;
 
 /**
- * Retry every waiver that has not reached MatTracker yet, including any signed
+ * Retry every waiver that has not reached MatIQ yet, including any signed
  * while the token was missing.
  *
  * @returns {Promise<{sent: number, failed: number, skipped?: boolean}>}
@@ -179,7 +179,7 @@ export async function syncPendingWaivers() {
 
 /**
  * Send one waiver now, at an admin's request - even one already sent, since
- * MatTracker treats a repeat as a no-op, and regardless of the retry limit.
+ * MatIQ treats a repeat as a no-op, and regardless of the retry limit.
  *
  * @returns {Promise<{status: "sent"|"not-found"|"archived"|"no-email"|"disabled"}>}
  */
@@ -209,9 +209,9 @@ async function sweep() {
   inFlight = true;
   try {
     const { sent, failed } = await syncPendingWaivers();
-    if (sent || failed) console.log(`MatTracker sync: ${sent} sent, ${failed} failed.`);
+    if (sent || failed) console.log(`MatIQ sync: ${sent} sent, ${failed} failed.`);
   } catch (err) {
-    console.error("MatTracker sweep failed:", err);
+    console.error("MatIQ sweep failed:", err);
   } finally {
     inFlight = false;
   }
@@ -221,7 +221,7 @@ async function sweep() {
 export function startMatTrackerScheduler() {
   const config = getMatTrackerConfig();
   if (!config.enabled) {
-    console.log("MatTracker sync is off (SPARTRACKER_WAIVER_URL or SPARTRACKER_WAIVER_TOKEN is unset).");
+    console.log("MatIQ sync is off (SPARTRACKER_WAIVER_URL or SPARTRACKER_WAIVER_TOKEN is unset).");
     return false;
   }
 
@@ -230,7 +230,7 @@ export function startMatTrackerScheduler() {
   pollTimer = setInterval(sweep, config.pollMinutes * 60_000);
   startupTimer.unref?.();
   pollTimer.unref?.();
-  console.log(`MatTracker sync is on; retries run every ${config.pollMinutes} min.`);
+  console.log(`MatIQ sync is on; retries run every ${config.pollMinutes} min.`);
   return true;
 }
 

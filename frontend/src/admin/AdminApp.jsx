@@ -31,7 +31,7 @@ const PAGES = {
   },
   rankReview: {
     title: "Rank Review",
-    blurb: "Who signed up on Squarespace, with their rank and attendance from MatTracker.",
+    blurb: "Who signed up on Squarespace, with their rank and attendance from MatIQ.",
   },
   missing: {
     title: "Page Not Found",

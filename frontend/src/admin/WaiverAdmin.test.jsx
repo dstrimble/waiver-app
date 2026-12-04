@@ -12,7 +12,7 @@ const WAIVERS = [
     email: "ada@example.com",
     date_of_birth: bornYearsAgo(34),
     submitted_at: "2026-08-01T12:00:00Z",
-    mattracker_error: "MatTracker returned HTTP 503",
+    mattracker_error: "MatIQ returned HTTP 503",
   },
   {
     id: "2",
@@ -147,14 +147,14 @@ describe("WaiverAdmin list", () => {
     expect(sameWaiver).toHaveTextContent("Same waiver: Teen Fourteen");
   });
 
-  it("shows MatTracker status and sends a waiver again on request", async () => {
+  it("shows MatIQ status and sends a waiver again on request", async () => {
     render(<WaiverAdmin auth={{ passcode: "x" }} />);
     await waitForList();
 
-    expect(screen.getByText(/Not set up - MatTracker returned HTTP 503/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Send to MatTracker" }));
+    expect(screen.getByText(/Not set up - MatIQ returned HTTP 503/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Send to MatIQ" }));
 
-    expect(await screen.findByText("Ada Adult is set up in MatTracker.")).toBeInTheDocument();
+    expect(await screen.findByText("Ada Adult is set up in MatIQ.")).toBeInTheDocument();
     const call = fetch.mock.calls.find(([url]) => url === "/api/admin/waivers/1/mattracker");
     expect(call[1]).toMatchObject({ method: "POST", headers: { "x-admin-passcode": "x" } });
   });

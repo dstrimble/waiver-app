@@ -20,7 +20,7 @@ export function rankLabel(member) {
   return `${belt}, ${marks} ${unit}${marks === 1 ? "" : "s"}`;
 }
 
-/** How a sign-up was tied to a MatTracker member, when it was not simply their own email. */
+/** How a sign-up was tied to a MatIQ member, when it was not simply their own email. */
 function matchNote(signup) {
   if (signup.members.length > 1) return `One of ${signup.members.length} people on this email`;
   if (signup.matchedBy === "name") return "Matched by name; the email differs";
@@ -39,12 +39,12 @@ function EventTable({ event, withRanks }) {
     "On",
     ...(withAnswers ? ["Sign-up form"] : []),
     ...(withRanks
-      ? ["In MatTracker", "Rank now", "Rank since", "Classes since", "Last 30 days", "Last 90 days", "Last class"]
+      ? ["In MatIQ", "Rank now", "Rank since", "Classes since", "Last 30 days", "Last 90 days", "Last class"]
       : []),
   ];
 
   // A sign-up whose email covers a family gets a row for each of them. Rows go
-  // in rank order - the rank on the sign-up form, else the one in MatTracker -
+  // in rank order - the rank on the sign-up form, else the one in MatIQ -
   // by the numbers the backend worked out; the PDF sorts the same way.
   const order = (row) => row.signup.formRankOrder ?? row.member?.rankOrder ?? Infinity;
   const rows = event.signups
@@ -110,8 +110,8 @@ function EventTable({ event, withRanks }) {
 
 /**
  * Who signed up for each rank review on Squarespace, beside the rank and
- * attendance MatTracker has for them. Sign-ups are still listed when
- * MatTracker is not connected or not answering; the page says which.
+ * attendance MatIQ has for them. Sign-ups are still listed when
+ * MatIQ is not connected or not answering; the page says which.
  */
 export default function RankReviewSection({ data, loading, error, onRefresh, onDownloadPdf }) {
   const [picked, setPicked] = useState("");
@@ -168,7 +168,7 @@ export default function RankReviewSection({ data, loading, error, onRefresh, onD
         {data.matTracker.error ? <p className="error">{data.matTracker.error}</p> : null}
         {!data.matTracker.configured ? (
           <p className="empty-state">
-            MatTracker is not connected, so ranks and attendance are missing. Set{" "}
+            MatIQ is not connected, so ranks and attendance are missing. Set{" "}
             <code>SPARTRACKER_ROSTER_TOKEN</code> on the backend to add them.
           </p>
         ) : null}
@@ -179,7 +179,7 @@ export default function RankReviewSection({ data, loading, error, onRefresh, onD
             ...(withRanks
               ? [
                   {
-                    label: "Found in MatTracker",
+                    label: "Found in MatIQ",
                     value: event.found,
                     note: `of ${event.signups.length} sign-up${event.signups.length === 1 ? "" : "s"}`,
                   },
@@ -196,7 +196,7 @@ export default function RankReviewSection({ data, loading, error, onRefresh, onD
               <p className="viz-sub">
                 Paid sign-ups from Squarespace.
                 {withRanks
-                  ? " Rank and classes are from MatTracker, found by the email on the order; classes are door check-ins, one per class."
+                  ? " Rank and classes are from MatIQ, found by the email on the order; classes are door check-ins, one per class."
                   : ""}
               </p>
             </div>

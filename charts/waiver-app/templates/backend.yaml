@@ -72,7 +72,7 @@ spec:
                   key: SQUARESPACE_API_KEY
                   optional: true
             {{- /*
-              Bearer token for MatTracker's /api/waiver-signed. Optional: without
+              Bearer token for MatIQ's /api/waiver-signed. Optional: without
               it new waivers wait unsent, and go out once it is added.
             */}}
             - name: SPARTRACKER_WAIVER_TOKEN
@@ -82,7 +82,7 @@ spec:
                   key: SPARTRACKER_WAIVER_TOKEN
                   optional: true
             {{- /*
-              Read-only bearer token for MatTracker's /api/roster. Optional:
+              Read-only bearer token for MatIQ's /api/roster. Optional:
               without it the rank review page lists sign-ups with no ranks.
             */}}
             - name: SPARTRACKER_ROSTER_TOKEN

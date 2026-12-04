@@ -187,10 +187,10 @@ function coversPhrase(submission) {
   return ` for ${joinNames(people.map((person) => (person.isSigner ? "yourself" : person.name)))}`;
 }
 
-// MatTracker is where class videos live, and the waiver has just set up an
+// MatIQ is where class videos live, and the waiver has just set up an
 // account there for this email. Only someone who trains has videos to watch:
 // a parent's login does not show their children's videos, so a waiver signed
-// only for children leaves this out rather than promise something MatTracker
+// only for children leaves this out rather than promise something MatIQ
 // does not do.
 function videosSection(submission, config) {
   if (!config.mattrackerUrl) return null;
@@ -210,7 +210,7 @@ function videosText(submission, config) {
   if (!section) return [];
   return [
     section.heading,
-    `You now have access to MatTracker at ${section.url}, where you can watch your training videos. ${section.signIn} ${section.tagged}`,
+    `You now have access to MatIQ at ${section.url}, where you can watch your training videos. ${section.signIn} ${section.tagged}`,
     "",
   ];
 }
@@ -224,7 +224,7 @@ function videosHtml(submission, config) {
   return `<h2 style="margin:28px 0 12px;font-size:16px;">${escapeHtml(section.heading)}</h2>
      <p style="margin:0;">You now have access to <a href="${escapeHtml(
        section.url
-     )}" style="color:#b3261e;font-weight:600;">MatTracker</a>, where you can watch your training videos. ${signIn} ${escapeHtml(
+     )}" style="color:#b3261e;font-weight:600;">MatIQ</a>, where you can watch your training videos. ${signIn} ${escapeHtml(
        section.tagged
      )}</p>`;
 }

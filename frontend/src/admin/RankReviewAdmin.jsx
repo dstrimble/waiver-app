@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { adminGetRankReview, adminGetRankReviewPdf } from "../api.js";
 import RankReviewSection from "../components/RankReview.jsx";
 
-/** Rank review page: Squarespace sign-ups beside rank and attendance from MatTracker. */
+/** Rank review page: Squarespace sign-ups beside rank and attendance from MatIQ. */
 export default function RankReviewAdmin({ auth }) {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(false);

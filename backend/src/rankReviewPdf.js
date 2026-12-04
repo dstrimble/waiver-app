@@ -50,7 +50,7 @@ export function rankReviewTable(event, { withRanks }) {
     ...(withAnswers ? [{ label: "Sign-up form", weight: 2.1 }] : []),
     ...(withRanks
       ? [
-          { label: "In MatTracker", weight: 2.1 },
+          { label: "In MatIQ", weight: 2.1 },
           { label: "Rank now", weight: 1.5 },
           { label: "Rank since", weight: 1.3 },
           { label: "Classes since", weight: 0.9 },
@@ -96,7 +96,7 @@ function cellHeight(doc, cell, width) {
 
 /**
  * One rank review as a landscape sheet to print: who signed up and, when
- * MatTracker answered, their rank and attendance. Resolves to a Buffer.
+ * MatIQ answered, their rank and attendance. Resolves to a Buffer.
  */
 export function renderRankReviewPdf(
   event,
@@ -141,12 +141,12 @@ export function renderRankReviewPdf(
           [
             gymName,
             `${event.places} signed up`,
-            ...(withRanks ? [`${event.found} of ${event.signups.length} found in MatTracker`] : []),
+            ...(withRanks ? [`${event.found} of ${event.signups.length} found in MatIQ`] : []),
             `Printed ${printed}`,
           ].join("  |  ")
         );
       if (!withRanks) {
-        doc.text("Ranks and attendance are missing: MatTracker was not available.");
+        doc.text("Ranks and attendance are missing: MatIQ was not available.");
       }
       doc.moveDown(0.8);
 

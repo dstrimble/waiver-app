@@ -4,7 +4,7 @@ import { sendWaiverNotifications } from "./waiverNotifier.js";
 import { syncNewWaiver } from "./matTracker.js";
 
 // Shared by the public form and by paper waivers entered on the admin page, so
-// a waiver is checked, stored, emailed and sent to MatTracker the same way
+// a waiver is checked, stored, emailed and sent to MatIQ the same way
 // whichever way it was signed.
 
 export const INTERESTS = ["BJJ", "Kickboxing", "MMA", "Kids Classes"];
@@ -162,7 +162,7 @@ const COLUMNS = [
 ];
 
 /**
- * Store a waiver, then email its PDF and set up MatTracker. Neither of those
+ * Store a waiver, then email its PDF and set up MatIQ. Neither of those
  * can fail the save; their outcomes are recorded on the rows.
  *
  * @returns {Promise<{ids: string[], submissionId: string, submittedAt: Date}>}

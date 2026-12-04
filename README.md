@@ -24,12 +24,12 @@ A standalone waiver submission app with e-signature support.
 - Admin dashboard: signup trends, interest mix, referral sources, age bands
 - Admin can send the trial follow-up early, or archive a waiver
 - Paper waivers: photograph one on the admin page, type in its details, and it
-  is stored, emailed and sent to MatTracker like an online waiver, with the
+  is stored, emailed and sent to MatIQ like an online waiver, with the
   photo cropped to the page as its signature
 - Admin members and sales from Squarespace: members over time, current
   members, and monthly sales split into memberships, retail and events
 - Admin rank review: who signed up for each rank review on Squarespace, with
-  the rank they hold and how much they have trained, from MatTracker
+  the rank they hold and how much they have trained, from MatIQ
 - Admin listing endpoint secured by passcode header
 
 ## Run Locally With Docker
@@ -89,7 +89,7 @@ details from the paper, confirms it is signed, and saves. The browser then
 flattens the page out of the photo - nothing outside the paper is kept - and
 that image is stored as the waiver's signature. From there it is the same as an
 online waiver: one row per person, the PDF (with the photo on its own page)
-emailed to the gym and the signer, the MatTracker account, and the follow-up a
+emailed to the gym and the signer, the MatIQ account, and the follow-up a
 week after the date written on it.
 
 Paper waivers are stored with `signed_on_paper = true` and
@@ -106,7 +106,7 @@ The admin area has three pages behind one sign-in:
   became members, and the waiver list.
 - **`/admin/members`** - members and sales from Squarespace.
 - **`/admin/rank-review`** - who signed up for a rank review, with their rank
-  and attendance from MatTracker.
+  and attendance from MatIQ.
 
 Moving between them happens in the page, so a passcode sign-in carries over;
 reloading asks for the passcode again. Sign-in offers **Sign in with Google**
@@ -197,7 +197,7 @@ to ask a coach at the front desk.
 | `SIGNUP_URL` | "Sign up for a membership" link |
 | `ACCOUNT_PORTAL_URL` | "Manage your account" link (billing, contact details) |
 | `SCHEDULE_URL` | "Class schedule" link |
-| `MATTRACKER_URL` | "Your training videos" section: MatTracker access, sign in with Google on the waiver's email, videos appear once a coach tags them. Only when the signer trains - a parent's MatTracker login does not show their children's videos |
+| `MATTRACKER_URL` | "Your training videos" section: MatIQ access, sign in with Google on the waiver's email, videos appear once a coach tags them. Only when the signer trains - a parent's MatIQ login does not show their children's videos |
 | `IOS_APP_URL` | App Store page for the iPhone app. Set, the confirmation and the one-week follow-up both carry a "Download on the App Store" badge linking to it (a plain link in the text version) |
 | `DISPLAY_TIMEZONE` | Timezone for PDF timestamps (default `America/New_York`) |
 
@@ -266,7 +266,7 @@ saved whole or not at all. A child's row has the parent in `parent_name`.
   of ..." under the signature.
 - **One email each** to the gym and the parent, not one per child.
 - **One follow-up** per family, greeting the parent.
-- **One MatTracker call** with the parent as signer and everyone as participants.
+- **One MatIQ call** with the parent as signer and everyone as participants.
 - In the admin waiver list, a family's waivers show **Family of N**, and the
   detail panel says who signed and who else was on the same waiver.
 
@@ -275,9 +275,9 @@ listed as a child - they sign their own. The backend checks both too, allows at
 most 10 people per waiver, and still accepts the older one-person form from a
 page loaded before this shipped.
 
-## MatTracker Accounts
+## MatIQ Accounts
 
-Each new waiver sets up MatTracker (spartracker) accounts for the people it
+Each new waiver sets up MatIQ (spartracker) accounts for the people it
 covers, so a member's account is waiting the first time they sign in there with
 Google on the same email. The backend calls
 `POST /api/waiver-signed` with:
@@ -287,21 +287,21 @@ Google on the same email. The backend calls
 - **participants** - everyone the waiver covers: each child, plus the parent if
   they train (see Family Waivers).
 - **waiver_id** - `waiver_<submission id>` (`waiver_<id>` for waivers from
-  before family waivers), which MatTracker keys on, so a repeat of the same
+  before family waivers), which MatIQ keys on, so a repeat of the same
   waiver changes nothing.
 
 The call goes out right after the waiver is stored and never fails a signing.
 Its outcome is written to the row (`mattracker_synced_at`, `mattracker_error`),
 a sweep retries failures every `SPARTRACKER_RETRY_MINUTES` (default 30) for 24
 tries - about half a day - and the waiver's detail panel shows the status with a
-**Send to MatTracker** button that sends it again by hand. Only waivers signed
-after this shipped are sent; older ones show "Not sent - signed before MatTracker
+**Send to MatIQ** button that sends it again by hand. Only waivers signed
+after this shipped are sent; older ones show "Not sent - signed before MatIQ
 sync", and the button still works for them.
 
 | Variable | Purpose |
 | --- | --- |
 | `SPARTRACKER_WAIVER_URL` | The endpoint, under `email:` in the Helm values |
-| `SPARTRACKER_WAIVER_TOKEN` | Bearer token MatTracker issued for this app only - in `app-secrets` |
+| `SPARTRACKER_WAIVER_TOKEN` | Bearer token MatIQ issued for this app only - in `app-secrets` |
 | `SPARTRACKER_RETRY_MINUTES` | How often failures are retried (default `30`) |
 
 With either of the first two unset nothing is sent, and waivers signed meanwhile
@@ -314,7 +314,7 @@ kubectl -n gravitas patch secret app-secrets \
 kubectl -n gravitas rollout restart deploy/backend
 ```
 
-## Rank Review (Squarespace and MatTracker)
+## Rank Review (Squarespace and MatIQ)
 
 The rank review page (`/admin/rank-review`) lists who signed up for each rank
 review, with the rank they hold now and how much they have trained.
@@ -325,12 +325,12 @@ review, with the rank they hold now and how much they have trained.
   Review - December") and pick one from the list; the one with the latest
   sign-up shows first. Refunded sign-ups are left out. Anything the buyer
   filled in on the product's form, or the variant they chose, is shown too.
-- **Rank and classes** come from MatTracker's `GET /api/roster`: belt and
+- **Rank and classes** come from MatIQ's `GET /api/roster`: belt and
   stripes (degrees on a black belt), when that rank was given, classes since
   then, classes in the last 30 and 90 days, and the last class. Classes are
   door check-ins, one per class, so they are only as complete as check-ins are.
   "Rank since" reads "Not recorded" for someone still on the first rank they
-  entered in MatTracker - nothing recorded when they were given it.
+  entered in MatIQ - nothing recorded when they were given it.
 
 ### How a sign-up is matched to a member
 
@@ -338,10 +338,10 @@ Squarespace knows who paid, not who is being reviewed - a parent pays for a
 child. In order:
 
 1. A name typed into the product's form that matches a member wins.
-2. Otherwise everyone MatTracker has under the order's email: the buyer, and
+2. Otherwise everyone MatIQ has under the order's email: the buyer, and
    any children on their waiver. More than one is shown as a row each, marked
    "One of N people on this email".
-3. An email MatTracker has never seen falls back to the buyer's name, marked
+3. An email MatIQ has never seen falls back to the buyer's name, marked
    "Matched by name".
 4. Otherwise the row says **Not found** - usually someone who has no waiver on
    file, or who uses a different email in each place.
@@ -352,15 +352,15 @@ product's form in Squarespace.
 ### Setup
 
 It needs `SQUARESPACE_API_KEY` (see below) and a token of its own for
-MatTracker, separate from the waiver token: that one may only create members,
+MatIQ, separate from the waiver token: that one may only create members,
 this one may only read the roster.
 
 | Variable | Purpose |
 | --- | --- |
-| `SPARTRACKER_ROSTER_TOKEN` | MatTracker's `ROSTER_API_TOKEN` - in `app-secrets` |
+| `SPARTRACKER_ROSTER_TOKEN` | MatIQ's `ROSTER_API_TOKEN` - in `app-secrets` |
 | `SPARTRACKER_ROSTER_URL` | The roster endpoint. Defaults to `/api/roster` at the address in `SPARTRACKER_WAIVER_URL` |
 
-Generate a token (`openssl rand -hex 32`), set it in MatTracker as
+Generate a token (`openssl rand -hex 32`), set it in MatIQ as
 `ROSTER_API_TOKEN`, then give this app the same value:
 
 ```bash
@@ -369,7 +369,7 @@ kubectl -n gravitas patch secret app-secrets \
 kubectl -n gravitas rollout restart deploy/backend
 ```
 
-Without the token, or while MatTracker is not answering, the page still lists
+Without the token, or while MatIQ is not answering, the page still lists
 the sign-ups and says the ranks are missing. The roster is cached for five
 minutes; **Refresh** fetches both it and the Squarespace orders again.
 
