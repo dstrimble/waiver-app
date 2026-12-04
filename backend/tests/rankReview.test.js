@@ -10,7 +10,7 @@ vi.mock("../src/mailer.js", () => ({
 }));
 
 import { createApp } from "../src/app.js";
-import { buildRankReview } from "../src/rankReview.js";
+import { buildRankReview, formRankOrder, rankReviewRows } from "../src/rankReview.js";
 import { rankReviewPdfFilename, rankReviewTable, renderRankReviewPdf } from "../src/rankReviewPdf.js";
 import { getRosterConfig, resetRosterCache } from "../src/matTrackerRoster.js";
 import { resetSquarespaceCache } from "../src/squarespace.js";
@@ -75,6 +75,68 @@ describe("rank review sign-ups", () => {
         },
       ],
     });
+  });
+
+  it("lists sign-ups by the rank typed on the sign-up form, however it was typed", () => {
+    const typed = [
+      "Blue belt. 4 tips",
+      "Purple 1 tip",
+      "Purple belt 2 tip",
+      "Brown Belt, 1 tip.",
+      "Jennifer - blue 1 tips",
+      "white with 3 tips",
+      "Blue belt, no stripes. Still terrible but getting better",
+      "Purple 0",
+      "Blue one tip",
+      "White belt no tips",
+    ];
+    const orders = typed.map((value, i) =>
+      order(`Person ${i}`, `p${i}@example.com`, {}, { answers: [{ label: "Current Belt Rank with tips", value }] })
+    );
+    // MatTracker says black belt for the first one: the form still decides.
+    const roster = [member("Person 0", "p0@example.com", { belt: "black", belt_tips: 2 })];
+
+    const [event] = buildRankReview(orders, roster);
+
+    expect(event.signups.map((s) => s.answers[0].value)).toEqual([
+      "White belt no tips",
+      "white with 3 tips",
+      "Blue belt, no stripes. Still terrible but getting better",
+      "Jennifer - blue 1 tips",
+      "Blue one tip",
+      "Blue belt. 4 tips",
+      "Purple 0",
+      "Purple 1 tip",
+      "Purple belt 2 tip",
+      "Brown Belt, 1 tip.",
+    ]);
+    expect(rankReviewRows(event).map((row) => row.signup.name)).toEqual(event.signups.map((s) => s.name));
+  });
+
+  it("reads a rank only from a question about belt or rank", () => {
+    expect(formRankOrder([{ label: "Student name", value: "Sam Brown" }])).toBeNull();
+    expect(formRankOrder([{ label: "Belt", value: "not sure" }])).toBeNull();
+    expect(formRankOrder([{ label: "Current rank", value: "BLACK, two degrees" }])).toBe(402);
+  });
+
+  it("puts each person of a family in their own place when the form gives no rank", () => {
+    const roster = [
+      member("Pat Lee", "pat@example.com", { belt: "purple", belt_tips: 0 }),
+      member("Max Lee", "", { guardian_email: "pat@example.com", belt: "white", belt_tips: 1 }),
+      member("Sam Hill", "sam@example.com", { belt: "blue", belt_tips: 0 }),
+    ];
+
+    const [event] = buildRankReview(
+      [order("Pat Lee", "pat@example.com"), order("Sam Hill", "sam@example.com"), order("New Person", "new@example.com")],
+      roster
+    );
+
+    expect(rankReviewRows(event).map((row) => row.member?.name ?? "not found")).toEqual([
+      "Max Lee",
+      "Sam Hill",
+      "Pat Lee",
+      "not found",
+    ]);
   });
 
   it("only counts products named rank review, and not refunded ones", () => {

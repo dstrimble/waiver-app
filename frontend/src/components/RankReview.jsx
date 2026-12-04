@@ -43,10 +43,15 @@ function EventTable({ event, withRanks }) {
       : []),
   ];
 
-  // A sign-up whose email covers a family gets a row for each of them.
-  const rows = event.signups.flatMap((signup) =>
-    (signup.members.length ? signup.members : [null]).map((member, index) => ({ signup, member, index }))
-  );
+  // A sign-up whose email covers a family gets a row for each of them. Rows go
+  // in rank order - the rank on the sign-up form, else the one in MatTracker -
+  // by the numbers the backend worked out; the PDF sorts the same way.
+  const order = (row) => row.signup.formRankOrder ?? row.member?.rankOrder ?? Infinity;
+  const rows = event.signups
+    .flatMap((signup) =>
+      (signup.members.length ? signup.members : [null]).map((member, index) => ({ signup, member, index }))
+    )
+    .sort((a, b) => order(a) - order(b));
 
   return (
     <div className="viz-table-wrap members-table-wrap">
