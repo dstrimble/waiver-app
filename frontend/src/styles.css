@@ -1608,3 +1608,10 @@ input[type="checkbox"] {
   gap: 0.4rem;
 }
 
+
+/* Rank review: what a tip just did, above the table it changed. */
+.rank-review-notice {
+  margin: 0 0 0.75rem;
+  color: var(--viz-1);
+  font-weight: 600;
+}

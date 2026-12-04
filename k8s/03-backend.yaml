@@ -63,6 +63,12 @@ spec:
                   name: app-secrets
                   key: SPARTRACKER_ROSTER_TOKEN
                   optional: true
+            - name: SPARTRACKER_RANK_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: app-secrets
+                  key: SPARTRACKER_RANK_TOKEN
+                  optional: true
             - name: SPARTRACKER_WAIVER_URL
               value: "https://mattracker.trimblebarra.com/api/waiver-signed"
             - name: MATTRACKER_URL

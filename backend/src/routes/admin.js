@@ -5,6 +5,7 @@ import { sendFollowUpNow } from "../followUpEmails.js";
 import { syncWaiverNow } from "../matTracker.js";
 import { getWaiverStats } from "../waiverStats.js";
 import { getConversion, getMembersAndSales, getRankReview } from "../squarespaceStats.js";
+import { awardTip, tipsMax } from "../matTrackerRoster.js";
 import { rankReviewPdfFilename, renderRankReviewPdf } from "../rankReviewPdf.js";
 import {
   clean,
@@ -438,6 +439,40 @@ adminRouter.get("/rank-review/pdf", requireAdmin, async (req, res) => {
     console.error("Failed to build the rank review PDF:", err);
     return res.status(500).json({ error: "Could not create the PDF." });
   }
+});
+
+/**
+ * Give one member one more tip, in MatIQ. The body names the member and the
+ * rank the page was showing: { member, belt, beltTips }.
+ */
+adminRouter.post("/rank-review/tip", requireAdmin, async (req, res) => {
+  const member = typeof req.body?.member === "string" ? req.body.member.trim() : "";
+  const belt = typeof req.body?.belt === "string" ? req.body.belt.trim().toLowerCase() : "";
+  const beltTips = Number(req.body?.beltTips);
+  if (!member || !belt || !Number.isInteger(beltTips) || beltTips < 0) {
+    return res.status(400).json({ error: "Say who, and the rank they hold now." });
+  }
+  if (beltTips >= tipsMax(belt)) {
+    return res.status(409).json({ status: "at_most", error: "They already have every tip on this belt." });
+  }
+
+  const result = await awardTip({
+    member,
+    belt,
+    beltTips,
+    awardedBy: req.adminUser?.email || "passcode",
+  });
+  if (result.ok) return res.json({ status: "awarded", rank: result.rank });
+  if (result.status === "off") return res.status(503).json({ error: result.error });
+  if (result.status === "failed") return res.status(502).json({ error: result.error });
+  return res.status(409).json({
+    status: result.status,
+    rank: result.rank,
+    error:
+      result.status === "at_most"
+        ? "They already have every tip on this belt."
+        : "Their rank in MatIQ has changed since this page loaded. Nothing was added.",
+  });
 });
 
 /** Google accounts that have asked for access, pending first. */

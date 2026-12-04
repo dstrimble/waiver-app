@@ -2,7 +2,7 @@ import { getOrders, isSquarespaceConfigured } from "./squarespace.js";
 import { buildMemberStats } from "./memberStats.js";
 import { buildSalesStats } from "./salesStats.js";
 import { buildConversionStats, loadWaiverSigners } from "./conversionStats.js";
-import { getRoster } from "./matTrackerRoster.js";
+import { getRankConfig, getRoster } from "./matTrackerRoster.js";
 import { buildRankReview } from "./rankReview.js";
 
 // Both views read the same cached order pull, so opening one page after the
@@ -44,7 +44,12 @@ export async function getRankReview({ refresh = false } = {}) {
   return {
     configured: true,
     fetchedAt: new Date(fetchedAt).toISOString(),
-    matTracker: { configured: roster.configured, fetchedAt: roster.fetchedAt, error: roster.error },
+    matTracker: {
+      configured: roster.configured,
+      fetchedAt: roster.fetchedAt,
+      error: roster.error,
+      canAwardTips: roster.configured && getRankConfig().enabled,
+    },
     events: buildRankReview(orders, roster.members),
   };
 }

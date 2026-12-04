@@ -63,6 +63,8 @@ services:
       # lists Squarespace sign-ups without ranks or attendance.
       SPARTRACKER_ROSTER_URL: "${SPARTRACKER_ROSTER_URL:-}"
       SPARTRACKER_ROSTER_TOKEN: "${SPARTRACKER_ROSTER_TOKEN:-}"
+      # Awarding a tip from the rank review page. Unset, the page has no button.
+      SPARTRACKER_RANK_TOKEN: "${SPARTRACKER_RANK_TOKEN:-}"
     depends_on:
       db:
         condition: service_healthy

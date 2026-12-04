@@ -57,6 +57,8 @@ function signupOrder(signup) {
 
 function toMember(row) {
   return {
+    // MatIQ's key for them: what a tip is sent against.
+    member: row.member || null,
     name: row.name || "",
     belt: row.belt || null,
     beltTips: row.belt_tips ?? null,

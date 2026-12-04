@@ -147,6 +147,74 @@ describe("RankReviewSection", () => {
     expect(onRefresh).toHaveBeenCalled();
   });
 
+  describe("awarding a tip", () => {
+    const withTips = { ...DATA, matTracker: { configured: true, canAwardTips: true } };
+    const pat = { ...PAT, member: "pat_lee" };
+    const tipData = {
+      ...withTips,
+      events: [
+        {
+          ...DATA.events[0],
+          signups: [
+            signup("Pat Lee", { matchedBy: "email", members: [pat] }),
+            signup("Full Belt", { matchedBy: "email", members: [{ ...PAT, name: "Full Belt", member: "full_belt", beltTips: 4 }] }),
+            signup("No Rank", { matchedBy: "email", members: [{ ...PAT, name: "No Rank", member: "no_rank", belt: null, beltTips: null }] }),
+            signup("New Person"),
+          ],
+        },
+      ],
+    };
+
+    it("has no button unless tips can be sent to MatIQ", () => {
+      render(<RankReviewSection data={DATA} onAwardTip={vi.fn()} />);
+      expect(screen.queryByRole("button", { name: /add a tip/i })).toBeNull();
+      expect(screen.queryByRole("columnheader", { name: "Promote" })).toBeNull();
+    });
+
+    it("asks first, sends the rank on show, and says what they are now", async () => {
+      const onAwardTip = vi.fn().mockResolvedValue();
+      const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+      render(<RankReviewSection data={tipData} onAwardTip={onAwardTip} />);
+
+      fireEvent.click(screen.getByRole("button", { name: "Add a tip for Pat Lee" }));
+
+      expect(confirm).toHaveBeenCalledWith("Give Pat Lee one more? They become Blue, 3 stripes in MatIQ.");
+      expect(onAwardTip).toHaveBeenCalledWith(pat);
+      expect(await screen.findByText("Pat Lee is now Blue, 3 stripes in MatIQ.")).toBeInTheDocument();
+      confirm.mockRestore();
+    });
+
+    it("sends nothing when the question is answered no", () => {
+      const onAwardTip = vi.fn();
+      const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+      render(<RankReviewSection data={tipData} onAwardTip={onAwardTip} />);
+
+      fireEvent.click(screen.getByRole("button", { name: "Add a tip for Pat Lee" }));
+
+      expect(onAwardTip).not.toHaveBeenCalled();
+      confirm.mockRestore();
+    });
+
+    it("says why when MatIQ did not take the tip", async () => {
+      const onAwardTip = vi.fn().mockRejectedValue(new Error("Their rank in MatIQ has changed since this page loaded. Nothing was added."));
+      const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+      render(<RankReviewSection data={tipData} onAwardTip={onAwardTip} />);
+
+      fireEvent.click(screen.getByRole("button", { name: "Add a tip for Pat Lee" }));
+
+      expect(await screen.findByText(/Pat Lee: Their rank in MatIQ has changed/)).toBeInTheDocument();
+      confirm.mockRestore();
+    });
+
+    it("offers no tip to a full belt, somebody with no rank, or somebody not found", () => {
+      render(<RankReviewSection data={tipData} onAwardTip={vi.fn()} />);
+
+      expect(screen.getAllByRole("button", { name: /add a tip/i })).toHaveLength(1);
+      expect(screen.getByText("Has every tip")).toBeInTheDocument();
+      expect(screen.getByText("No rank in MatIQ")).toBeInTheDocument();
+    });
+  });
+
   it("counts a black belt's marks as degrees", () => {
     expect(rankLabel({ belt: "black", beltTips: 1 })).toBe("Black, 1 degree");
     expect(rankLabel({ belt: "purple", beltTips: 0 })).toBe("Purple");

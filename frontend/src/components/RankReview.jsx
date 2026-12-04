@@ -41,7 +41,52 @@ function answersText(signup) {
   return signup.answers.map((a) => (a.label ? `${a.label}: ${a.value}` : a.value)).join("; ") || "-";
 }
 
-function EventTable({ event, withRanks }) {
+const tipsMax = (belt) => (belt === "black" ? 6 : 4);
+
+/** What one more tip would make them: "Blue, 3 stripes". */
+function nextRankLabel(member) {
+  return rankLabel({ belt: member.belt, beltTips: (member.beltTips || 0) + 1 });
+}
+
+/** The button that gives one member one more tip, or why there is none. */
+function AwardTip({ member, busy, onAward }) {
+  if (!member.belt) return <span className="rank-review-note">No rank in MatIQ</span>;
+  const unit = member.belt === "black" ? "degree" : "tip";
+  if ((member.beltTips || 0) >= tipsMax(member.belt)) {
+    return <span className="rank-review-note">Has every {unit}</span>;
+  }
+  return (
+    <button
+      type="button"
+      className="viz-toggle"
+      disabled={busy}
+      onClick={() => onAward(member)}
+      aria-label={`Add a ${unit} for ${member.name}`}
+    >
+      {busy ? "Sending..." : `+1 ${unit}`}
+    </button>
+  );
+}
+
+function EventTable({ event, withRanks, onAwardTip }) {
+  const [busy, setBusy] = useState("");
+  const [notice, setNotice] = useState(null);
+
+  async function award(member) {
+    const next = nextRankLabel(member);
+    if (!window.confirm(`Give ${member.name} one more? They become ${next} in MatIQ.`)) return;
+    setBusy(member.member);
+    setNotice(null);
+    try {
+      await onAwardTip(member);
+      setNotice({ text: `${member.name} is now ${next} in MatIQ.` });
+    } catch (err) {
+      setNotice({ error: true, text: `${member.name}: ${err.message || "The tip was not added."}` });
+    } finally {
+      setBusy("");
+    }
+  }
+
   const withAnswers = event.signups.some((s) => s.answers.length);
   const columns = [
     "Signed up",
@@ -50,6 +95,7 @@ function EventTable({ event, withRanks }) {
     ...(withRanks
       ? ["In MatIQ", "Rank now", "Rank since", "Classes since", "Last 30 days", "Last 90 days", "Last class"]
       : []),
+    ...(withRanks && onAwardTip ? ["Promote"] : []),
   ];
 
   // A sign-up whose email covers a family gets a row for each of them. Rows go
@@ -63,6 +109,12 @@ function EventTable({ event, withRanks }) {
     .sort((a, b) => order(a) - order(b));
 
   return (
+    <>
+    {notice ? (
+      <p className={notice.error ? "error" : "rank-review-notice"} role="status">
+        {notice.text}
+      </p>
+    ) : null}
     <div className="viz-table-wrap members-table-wrap">
       <table className="viz-table" role="table">
         <thead role="rowgroup">
@@ -100,6 +152,9 @@ function EventTable({ event, withRanks }) {
                     ]
                   : ["Not found", "-", "-", "-", "-", "-", "-"]
                 : []),
+              ...(withRanks && onAwardTip
+                ? [member ? <AwardTip member={member} busy={busy === member.member} onAward={award} /> : "-"]
+                : []),
             ];
             return (
               <tr key={`${signup.id}:${index}`} role="row">
@@ -114,6 +169,7 @@ function EventTable({ event, withRanks }) {
         </tbody>
       </table>
     </div>
+    </>
   );
 }
 
@@ -122,7 +178,7 @@ function EventTable({ event, withRanks }) {
  * attendance MatIQ has for them. Sign-ups are still listed when
  * MatIQ is not connected or not answering; the page says which.
  */
-export default function RankReviewSection({ data, loading, error, onRefresh, onDownloadPdf }) {
+export default function RankReviewSection({ data, loading, error, onRefresh, onDownloadPdf, onAwardTip }) {
   const [picked, setPicked] = useState("");
   const [pdfBusy, setPdfBusy] = useState(false);
   const [pdfError, setPdfError] = useState("");
@@ -221,7 +277,11 @@ export default function RankReviewSection({ data, loading, error, onRefresh, onD
             ) : null}
           </header>
           {pdfError ? <p className="error">{pdfError}</p> : null}
-          <EventTable event={event} withRanks={withRanks} />
+          <EventTable
+            event={event}
+            withRanks={withRanks}
+            onAwardTip={data.matTracker.canAwardTips ? onAwardTip : undefined}
+          />
         </section>
       </>
     );

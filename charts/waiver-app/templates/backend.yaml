@@ -91,6 +91,16 @@ spec:
                   name: {{ .Values.secret.name }}
                   key: SPARTRACKER_ROSTER_TOKEN
                   optional: true
+            {{- /*
+              Bearer token for MatIQ's /api/rank/tip. Optional: without it
+              the rank review page shows ranks but cannot award a tip.
+            */}}
+            - name: SPARTRACKER_RANK_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secret.name }}
+                  key: SPARTRACKER_RANK_TOKEN
+                  optional: true
             {{- range $key, $value := .Values.email }}
             {{- if $value }}
             - name: {{ $key }}
