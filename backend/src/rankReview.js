@@ -4,6 +4,8 @@
 // A rank review is any product with "Rank Review" in its name - the same rule
 // the sales chart uses for events. Each differently named product is its own
 // review ("Rank Review - December"), listed newest first.
+import { findMembers } from "./memberMatch.js";
+
 const RANK_REVIEW = /rank review/i;
 
 // MatIQ's belts, lowest first.
@@ -53,13 +55,6 @@ function signupOrder(signup) {
   return signup.members.length ? rankOrder(signup.members[0]) : UNKNOWN;
 }
 
-function nameKey(value) {
-  return String(value || "")
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}]+/gu, " ")
-    .trim();
-}
-
 function toMember(row) {
   return {
     name: row.name || "",
@@ -87,33 +82,6 @@ export function rankReviewRows(event) {
   const order = (row) => row.signup.formRankOrder ?? row.member?.rankOrder ?? UNKNOWN;
   // The sort is stable, so rows of the same rank keep the sign-ups' name order.
   return rows.sort((a, b) => order(a) - order(b));
-}
-
-/**
- * The MatIQ members one sign-up is for, and how they were found.
- *
- * Squarespace knows who paid, not who is being reviewed - a parent pays for a
- * child. So: a name typed into the product's form wins; otherwise everyone
- * under the buyer's email is shown, the buyer and any children on their
- * waiver; and an email MatIQ has never seen falls back to the buyer's
- * name. More than one member back means "one of these", not all of them.
- */
-function findMembers(order, item, roster) {
-  const answered = new Set((item.answers || []).map((a) => nameKey(a.value)).filter(Boolean));
-  const household = order.email
-    ? roster.filter((m) => m.email === order.email || m.guardian_email === order.email)
-    : [];
-
-  const namedOnForm = roster.filter((m) => answered.has(nameKey(m.name)));
-  const namedInHousehold = namedOnForm.filter((m) => household.includes(m));
-  if (namedInHousehold.length) return { members: namedInHousehold, matchedBy: "form" };
-  if (namedOnForm.length === 1) return { members: namedOnForm, matchedBy: "form" };
-  if (household.length) return { members: household, matchedBy: "email" };
-
-  const buyer = nameKey(order.name);
-  const sameName = buyer ? roster.filter((m) => nameKey(m.name) === buyer) : [];
-  if (sameName.length) return { members: sameName, matchedBy: "name" };
-  return { members: [], matchedBy: null };
 }
 
 export function buildRankReview(orders, roster = []) {

@@ -22,7 +22,16 @@ export function rankLabel(member) {
 
 /** How a sign-up was tied to a MatIQ member, when it was not simply their own email. */
 function matchNote(signup) {
-  if (signup.members.length > 1) return `One of ${signup.members.length} people on this email`;
+  if (signup.matchedBy === "close") {
+    return signup.members.length > 1
+      ? `One of ${signup.members.length} people with a similar name; check which`
+      : "Similar name, different email; check it is them";
+  }
+  if (signup.members.length > 1) {
+    return signup.matchedBy === "email"
+      ? `One of ${signup.members.length} people on this email`
+      : `One of ${signup.members.length} people with this name`;
+  }
   if (signup.matchedBy === "name") return "Matched by name; the email differs";
   if (signup.matchedBy === "form") return "Named on the sign-up form";
   return "";
@@ -196,7 +205,7 @@ export default function RankReviewSection({ data, loading, error, onRefresh, onD
               <p className="viz-sub">
                 Paid sign-ups from Squarespace.
                 {withRanks
-                  ? " Rank and classes are from MatIQ, found by the email on the order; classes are door check-ins, one per class."
+                  ? " Rank and classes are from MatIQ, found by the email on the order or, failing that, by name; classes are door check-ins, one per class."
                   : ""}
               </p>
             </div>

@@ -32,7 +32,16 @@ export function rankLabel(member) {
 }
 
 function matchNote(signup) {
-  if (signup.members.length > 1) return `One of ${signup.members.length} people on this email`;
+  if (signup.matchedBy === "close") {
+    return signup.members.length > 1
+      ? `One of ${signup.members.length} people with a similar name; check which`
+      : "Similar name, different email; check it is them";
+  }
+  if (signup.members.length > 1) {
+    return signup.matchedBy === "email"
+      ? `One of ${signup.members.length} people on this email`
+      : `One of ${signup.members.length} people with this name`;
+  }
   if (signup.matchedBy === "name") return "Matched by name; the email differs";
   if (signup.matchedBy === "form") return "Named on the sign-up form";
   return "";

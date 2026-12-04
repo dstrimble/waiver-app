@@ -11,6 +11,7 @@ vi.mock("../src/mailer.js", () => ({
 
 import { createApp } from "../src/app.js";
 import { buildRankReview, formRankOrder, rankReviewRows } from "../src/rankReview.js";
+import { emailKey, nameTier } from "../src/memberMatch.js";
 import { rankReviewPdfFilename, rankReviewTable, renderRankReviewPdf } from "../src/rankReviewPdf.js";
 import { getRosterConfig, resetRosterCache } from "../src/matTrackerRoster.js";
 import { resetSquarespaceCache } from "../src/squarespace.js";
@@ -137,6 +138,82 @@ describe("rank review sign-ups", () => {
       "Pat Lee",
       "not found",
     ]);
+  });
+
+  describe("finding people MatIQ wrote differently", () => {
+    const found = (o, roster) => {
+      const [event] = buildRankReview([o], roster);
+      return [event.signups[0].matchedBy, event.signups[0].members.map((m) => m.name)];
+    };
+    const rank = (value) => ({ answers: [{ label: "Current Belt Rank with tips", value }] });
+
+    it("treats a Gmail address with dots or a plus tag as the same address", () => {
+      expect(emailKey("Pat.Lee+gym@GoogleMail.com")).toBe("patlee@gmail.com");
+      expect(emailKey("pat.lee@work.example")).toBe("pat.lee@work.example");
+      expect(found(order("Pat Lee", "pat.lee+bjj@gmail.com"), [member("Patty", "patlee@gmail.com")])).toEqual([
+        "email",
+        ["Patty"],
+      ]);
+    });
+
+    it("finds a nickname, a middle name, an accent and a typo, and says the name was only close", () => {
+      const roster = [
+        member("Mike O'Brien", "mike@home.example"),
+        member("Maria Elena García López", "maria@home.example"),
+        member("Jonathon Whitaker", "jon@home.example"),
+        member("Sam Hill", "sam@home.example"),
+      ];
+
+      expect(found(order("Michael OBrien", "m@work.example"), roster)).toEqual(["close", ["Mike O'Brien"]]);
+      expect(found(order("Maria Garcia", "mg@work.example"), roster)).toEqual(["close", ["Maria Elena García López"]]);
+      expect(found(order("Jonathan Whitaker", "jw@work.example"), roster)).toEqual(["close", ["Jonathon Whitaker"]]);
+      expect(found(order("S Hill", "s@work.example"), roster)).toEqual(["close", ["Sam Hill"]]);
+    });
+
+    it("finds somebody by their account name when they go by something else in MatIQ", () => {
+      const roster = [member("Big Mike", "mike@home.example", { member: "michael_barre" })];
+
+      expect(found(order("Michael Barre", "m@work.example"), roster)).toEqual(["name", ["Big Mike"]]);
+    });
+
+    it("reads a first name on the form as one of the buyer's family", () => {
+      const roster = [
+        member("Jennifer Stone", "jen@home.example", { belt: "blue", belt_tips: 1 }),
+        member("Rob Stone", "rob@home.example"),
+      ];
+
+      // A different email from either of theirs, so only the names can find her.
+      expect(found(order("Rob Stone", "stones@work.example", {}, rank("Jennifer - blue 1 tips")), roster)).toEqual([
+        "form",
+        ["Jennifer Stone"],
+      ]);
+    });
+
+    it("narrows a family on one email to the one the form mentions", () => {
+      const roster = [
+        member("Rob Stone", "rob@home.example"),
+        member("Jenny Stone", "", { guardian_email: "rob@home.example" }),
+        member("Max Stone", "", { guardian_email: "rob@home.example" }),
+      ];
+
+      expect(found(order("Rob Stone", "rob@home.example", {}, rank("Jenny - blue 1 tips")), roster)).toEqual([
+        "form",
+        ["Jenny Stone"],
+      ]);
+      expect(found(order("Rob Stone", "rob@home.example", {}, rank("Blue 1 tip")), roster)[0]).toBe("email");
+    });
+
+    it("does not guess between different people", () => {
+      expect(nameTier("pat lee", "pat lee")).toBe(1);
+      expect(nameTier("pat lee", "sam lee")).toBe(0);
+      expect(nameTier("pat lee", "pat hill")).toBe(0);
+      expect(nameTier("mike smith", "michael smyth")).toBe(0);
+      expect(nameTier("lee", "pat lee")).toBe(0);
+      expect(found(order("Dana Cole", "dana@work.example"), [member("Dan Coleman", "dan@home.example")])).toEqual([
+        null,
+        [],
+      ]);
+    });
   });
 
   it("only counts products named rank review, and not refunded ones", () => {
