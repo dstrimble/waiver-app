@@ -41,50 +41,83 @@ function answersText(signup) {
   return signup.answers.map((a) => (a.label ? `${a.label}: ${a.value}` : a.value)).join("; ") || "-";
 }
 
+const BELTS = ["white", "blue", "purple", "brown", "black"];
 const tipsMax = (belt) => (belt === "black" ? 6 : 4);
 
-/** What one more tip would make them: "Blue, 3 stripes". */
-function nextRankLabel(member) {
-  return rankLabel({ belt: member.belt, beltTips: (member.beltTips || 0) + 1 });
+/** One step up: another tip, or from a full belt the next colour with none. Null from the top. */
+function nextRank({ belt, beltTips }) {
+  const tips = beltTips || 0;
+  if (tips < tipsMax(belt)) return { belt, beltTips: tips + 1 };
+  const next = BELTS[BELTS.indexOf(belt) + 1];
+  return next ? { belt: next, beltTips: 0 } : null;
 }
 
-/** The button that gives one member one more tip, or why there is none. */
-function AwardTip({ member, busy, onAward }) {
-  if (!member.belt) return <span className="rank-review-note">No rank in MatIQ</span>;
-  const unit = member.belt === "black" ? "degree" : "tip";
-  if ((member.beltTips || 0) >= tipsMax(member.belt)) {
-    return <span className="rank-review-note">Has every {unit}</span>;
+/**
+ * What the button on a row would do, or why the row has none.
+ *
+ * Somebody with a rank in MatIQ moves one step up from it. Somebody with none
+ * is given the rank on their sign-up form, and a step - the review they signed
+ * up for is the step.
+ */
+function promotion(signup, member) {
+  if (member.belt) {
+    const to = nextRank(member);
+    if (!to) return { why: "Top rank" };
+    if (to.belt !== member.belt) {
+      return {
+        to,
+        label: `Promote to ${rankLabel(to)}`,
+        ask: `Promote ${member.name} to ${rankLabel(to)} belt in MatIQ? They are ${rankLabel(member)} now.`,
+      };
+    }
+    const unit = member.belt === "black" ? "degree" : "tip";
+    return {
+      to,
+      label: `+1 ${unit}`,
+      ask: `Give ${member.name} one more ${unit}? They become ${rankLabel(to)} in MatIQ.`,
+    };
   }
-  return (
-    <button
-      type="button"
-      className="viz-toggle"
-      disabled={busy}
-      onClick={() => onAward(member)}
-      aria-label={`Add a ${unit} for ${member.name}`}
-    >
-      {busy ? "Sending..." : `+1 ${unit}`}
-    </button>
-  );
+  if (!signup.formRank) return { why: "No rank in MatIQ or on the form" };
+  const to = nextRank(signup.formRank) || signup.formRank;
+  return {
+    to,
+    label: `Set ${rankLabel(to)}`,
+    ask: `${member.name} has no rank in MatIQ. The sign-up form says ${rankLabel(signup.formRank)}. Set them to ${rankLabel(to)} in MatIQ?`,
+  };
 }
 
 function EventTable({ event, withRanks, onAwardTip }) {
   const [busy, setBusy] = useState("");
   const [notice, setNotice] = useState(null);
 
-  async function award(member) {
-    const next = nextRankLabel(member);
-    if (!window.confirm(`Give ${member.name} one more? They become ${next} in MatIQ.`)) return;
+  async function award(member, step) {
+    if (!window.confirm(step.ask)) return;
     setBusy(member.member);
     setNotice(null);
     try {
-      await onAwardTip(member);
-      setNotice({ text: `${member.name} is now ${next} in MatIQ.` });
+      await onAwardTip(member, step.to);
+      setNotice({ text: `${member.name} is now ${rankLabel(step.to)} in MatIQ.` });
     } catch (err) {
-      setNotice({ error: true, text: `${member.name}: ${err.message || "The tip was not added."}` });
+      setNotice({ error: true, text: `${member.name}: ${err.message || "Nothing was changed."}` });
     } finally {
       setBusy("");
     }
+  }
+
+  function promoteCell(signup, member) {
+    const step = promotion(signup, member);
+    if (!step.to) return <span className="rank-review-note">{step.why}</span>;
+    return (
+      <button
+        type="button"
+        className="viz-toggle"
+        disabled={busy === member.member}
+        onClick={() => award(member, step)}
+        aria-label={`${step.label} for ${member.name}`}
+      >
+        {busy === member.member ? "Sending..." : step.label}
+      </button>
+    );
   }
 
   const withAnswers = event.signups.some((s) => s.answers.length);
@@ -153,7 +186,7 @@ function EventTable({ event, withRanks, onAwardTip }) {
                   : ["Not found", "-", "-", "-", "-", "-", "-"]
                 : []),
               ...(withRanks && onAwardTip
-                ? [member ? <AwardTip member={member} busy={busy === member.member} onAward={award} /> : "-"]
+                ? [member ? promoteCell(signup, member) : "-"]
                 : []),
             ];
             return (

@@ -480,6 +480,7 @@ describe("GET /api/admin/rank-review", () => {
       expect(JSON.parse(options.body)).toEqual({
         member: "pat_lee",
         from: { belt: "blue", belt_tips: 2 },
+        to: { belt: "blue", belt_tips: 3 },
         awarded_by: "passcode",
       });
     });
@@ -507,12 +508,57 @@ describe("GET /api/admin/rank-review", () => {
       expect(res.body.error).toMatch(/has changed since this page loaded/);
     });
 
-    it("does not ask MatIQ for a fifth tip, or for anything without a rank", async () => {
+    const sent = (fetchMock) =>
+      JSON.parse(fetchMock.mock.calls.find(([u]) => String(u).endsWith("/api/rank/tip"))[1].body);
+
+    it("asks MatIQ for the next belt from a full one", async () => {
+      const fetchMock = stubTip(200, { status: "awarded", member: "pat_lee", belt: "purple", belt_tips: 0 });
+
+      const res = await tip({ member: "pat_lee", belt: "blue", beltTips: 4 });
+
+      expect(res.status).toBe(200);
+      expect(res.body.rank).toMatchObject({ belt: "purple", beltTips: 0 });
+      expect(sent(fetchMock)).toMatchObject({
+        from: { belt: "blue", belt_tips: 4 },
+        to: { belt: "purple", belt_tips: 0 },
+      });
+    });
+
+    it("gives somebody with no rank in MatIQ the rank the page names", async () => {
+      const fetchMock = stubTip(200, { status: "awarded", member: "pat_lee", belt: "blue", belt_tips: 3 });
+
+      const res = await tip({ member: "pat_lee", belt: null, to: { belt: "blue", beltTips: 3 } });
+
+      expect(res.status).toBe(200);
+      expect(sent(fetchMock)).toMatchObject({ member: "pat_lee", from: null, to: { belt: "blue", belt_tips: 3 } });
+    });
+
+    it("hands the page the rank typed on the form, to work a first rank out from", async () => {
+      const page = JSON.parse(JSON.stringify(await squarespacePage.json()));
+      page.result[0].lineItems[0].customizations.push({ label: "Current Belt Rank with tips", value: "Blue belt. 9 tips" });
+      vi.stubGlobal(
+        "fetch",
+        vi.fn((url) =>
+          Promise.resolve(
+            String(url).includes("squarespace.com") ? { ok: true, json: () => Promise.resolve(page) } : rosterReply
+          )
+        )
+      );
+
+      const res = await auth(request(createApp()).get("/api/admin/rank-review"));
+
+      // Nine tips is not a rank; a blue belt carries four.
+      expect(res.body.events[0].signups[0].formRank).toEqual({ belt: "blue", beltTips: 4 });
+    });
+
+    it("does not ask MatIQ for anything past the top, or without a rank to go on", async () => {
       const fetchMock = stubTip(200, {});
 
-      expect((await tip({ member: "pat_lee", belt: "blue", beltTips: 4 })).status).toBe(409);
       expect((await tip({ member: "pat_lee", belt: "black", beltTips: 6 })).status).toBe(409);
+      expect((await tip({ member: "pat_lee", belt: "blue", beltTips: 9 })).status).toBe(400);
+      expect((await tip({ member: "pat_lee", belt: "pink", beltTips: 1 })).status).toBe(400);
       expect((await tip({ member: "pat_lee" })).status).toBe(400);
+      expect((await tip({ member: "pat_lee", belt: null, to: { belt: "blue", beltTips: 7 } })).status).toBe(400);
       expect((await tip({ belt: "blue", beltTips: 2 })).status).toBe(400);
       expect(fetchMock.mock.calls.some(([u]) => String(u).endsWith("/api/rank/tip"))).toBe(false);
     });
@@ -524,7 +570,7 @@ describe("GET /api/admin/rank-review", () => {
       delete process.env.SPARTRACKER_RANK_TOKEN;
       const off = await tip(PAT_RANK);
       expect(off.status).toBe(503);
-      expect(off.body.error).toBe("Awarding tips is not set up.");
+      expect(off.body.error).toBe("Changing ranks is not set up.");
     });
   });
 

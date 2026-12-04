@@ -55,7 +55,7 @@ export async function getRoster({ refresh = false } = {}) {
   }
 }
 
-/** Where and with what a tip is sent: MatIQ's /api/rank/tip, on a token of its own. */
+/** Where and with what a rank is sent: MatIQ's /api/rank/tip, on a token of its own. */
 export function getRankConfig() {
   const token = String(process.env.SPARTRACKER_RANK_TOKEN || "").trim();
   let url = String(process.env.SPARTRACKER_RANK_URL || "").trim();
@@ -69,35 +69,61 @@ export function getRankConfig() {
   return { url, token, enabled: Boolean(url && token) };
 }
 
+const BELTS = ["white", "blue", "purple", "brown", "black"];
+
 /** Four tips to a belt; a black belt carries up to six degrees. */
 export function tipsMax(belt) {
   return String(belt || "").toLowerCase() === "black" ? 6 : 4;
 }
 
-/**
- * Give one member one more tip in MatIQ.
- *
- * MatIQ adds it only to the rank named here - the one the page was showing -
- * so a second click or a stale page changes nothing. Resolves to
- * { ok, status, rank?, error? }: status is "awarded", or "rank_changed" /
- * "at_most" with the rank as MatIQ has it, or "failed".
- */
-export async function awardTip({ member, belt, beltTips, awardedBy }) {
-  const config = getRankConfig();
-  if (!config.enabled) return { ok: false, status: "off", error: "Awarding tips is not set up." };
+/** A belt and a count of tips that the belt can carry. */
+export function isRank(rank) {
+  return (
+    Boolean(rank) &&
+    BELTS.includes(rank.belt) &&
+    Number.isInteger(rank.beltTips) &&
+    rank.beltTips >= 0 &&
+    rank.beltTips <= tipsMax(rank.belt)
+  );
+}
 
+/**
+ * The rank one step up: another tip, or from a full belt the next colour with
+ * none. Null from the top, a black belt with every degree.
+ */
+export function nextRank({ belt, beltTips }) {
+  if (beltTips < tipsMax(belt)) return { belt, beltTips: beltTips + 1 };
+  const next = BELTS[BELTS.indexOf(belt) + 1];
+  return next ? { belt: next, beltTips: 0 } : null;
+}
+
+/**
+ * Move one member one step up in MatIQ, or give somebody with no rank there
+ * their first.
+ *
+ * `from` is the rank the page was showing, null for none; `to` is the rank to
+ * give. MatIQ changes it only while they still hold `from`, so a second click
+ * or a stale page changes nothing. Resolves to { ok, status, rank?, error? }:
+ * status is "awarded", or "rank_changed" / "at_most" with the rank as MatIQ
+ * has it, or "failed".
+ */
+export async function awardRank({ member, from, to, awardedBy }) {
+  const config = getRankConfig();
+  if (!config.enabled) return { ok: false, status: "off", error: "Changing ranks is not set up." };
+
+  const wire = (rank) => (rank ? { belt: rank.belt, belt_tips: rank.beltTips } : null);
   let res;
   let body = {};
   try {
     res = await fetch(config.url, {
       method: "POST",
       headers: { Authorization: `Bearer ${config.token}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ member, from: { belt, belt_tips: beltTips }, awarded_by: awardedBy || "" }),
+      body: JSON.stringify({ member, from: wire(from), to: wire(to), awarded_by: awardedBy || "" }),
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
     body = await res.json().catch(() => ({}));
   } catch (err) {
-    console.error("Failed to send a tip to MatIQ:", err);
+    console.error("Failed to send a rank to MatIQ:", err);
     return { ok: false, status: "failed", error: "Could not reach MatIQ. Nothing was changed as far as we know; refresh to check." };
   }
 
@@ -109,8 +135,8 @@ export async function awardTip({ member, belt, beltTips, awardedBy }) {
   if (res.ok) return { ok: true, status: "awarded", rank };
   if (res.status === 409) return { ok: false, status: body.status || "rank_changed", rank };
   if (res.status === 404) return { ok: false, status: "failed", error: "MatIQ has no member by that name." };
-  console.error(`MatIQ refused a tip: HTTP ${res.status}`, body);
-  return { ok: false, status: "failed", error: "MatIQ did not accept the tip." };
+  console.error(`MatIQ refused a rank: HTTP ${res.status}`, body);
+  return { ok: false, status: "failed", error: "MatIQ did not accept the change." };
 }
 
 export function resetRosterCache() {

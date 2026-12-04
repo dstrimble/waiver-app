@@ -5,7 +5,7 @@ import { sendFollowUpNow } from "../followUpEmails.js";
 import { syncWaiverNow } from "../matTracker.js";
 import { getWaiverStats } from "../waiverStats.js";
 import { getConversion, getMembersAndSales, getRankReview } from "../squarespaceStats.js";
-import { awardTip, tipsMax } from "../matTrackerRoster.js";
+import { awardRank, isRank, nextRank } from "../matTrackerRoster.js";
 import { rankReviewPdfFilename, renderRankReviewPdf } from "../rankReviewPdf.js";
 import {
   clean,
@@ -442,26 +442,37 @@ adminRouter.get("/rank-review/pdf", requireAdmin, async (req, res) => {
 });
 
 /**
- * Give one member one more tip, in MatIQ. The body names the member and the
- * rank the page was showing: { member, belt, beltTips }.
+ * Move one member one step up in rank, in MatIQ: another tip, or from a full
+ * belt the next colour. The body names the member and the rank the page was
+ * showing: { member, belt, beltTips }.
+ *
+ * Somebody with no rank in MatIQ is given a first one instead: belt is null
+ * and `to` is the rank to give, { belt, beltTips } - the page sends the one on
+ * their sign-up form, and a step.
  */
 adminRouter.post("/rank-review/tip", requireAdmin, async (req, res) => {
   const member = typeof req.body?.member === "string" ? req.body.member.trim() : "";
-  const belt = typeof req.body?.belt === "string" ? req.body.belt.trim().toLowerCase() : "";
-  const beltTips = Number(req.body?.beltTips);
-  if (!member || !belt || !Number.isInteger(beltTips) || beltTips < 0) {
-    return res.status(400).json({ error: "Say who, and the rank they hold now." });
-  }
-  if (beltTips >= tipsMax(belt)) {
-    return res.status(409).json({ status: "at_most", error: "They already have every tip on this belt." });
+  if (!member) return res.status(400).json({ error: "Say who." });
+
+  const rankIn = (raw) => ({
+    belt: typeof raw?.belt === "string" ? raw.belt.trim().toLowerCase() : "",
+    beltTips: Number(raw?.beltTips),
+  });
+  let from = null;
+  let to;
+  if (req.body?.belt) {
+    from = rankIn(req.body);
+    if (!isRank(from)) return res.status(400).json({ error: "Say the rank they hold now." });
+    to = nextRank(from);
+    if (!to) {
+      return res.status(409).json({ status: "at_most", error: "There is no rank above the one they hold." });
+    }
+  } else {
+    to = rankIn(req.body?.to);
+    if (!isRank(to)) return res.status(400).json({ error: "Say the rank to give them." });
   }
 
-  const result = await awardTip({
-    member,
-    belt,
-    beltTips,
-    awardedBy: req.adminUser?.email || "passcode",
-  });
+  const result = await awardRank({ member, from, to, awardedBy: req.adminUser?.email || "passcode" });
   if (result.ok) return res.json({ status: "awarded", rank: result.rank });
   if (result.status === "off") return res.status(503).json({ error: result.error });
   if (result.status === "failed") return res.status(502).json({ error: result.error });
@@ -470,8 +481,8 @@ adminRouter.post("/rank-review/tip", requireAdmin, async (req, res) => {
     rank: result.rank,
     error:
       result.status === "at_most"
-        ? "They already have every tip on this belt."
-        : "Their rank in MatIQ has changed since this page loaded. Nothing was added.",
+        ? "There is no rank above the one they hold."
+        : "Their rank in MatIQ has changed since this page loaded. Nothing was changed.",
   });
 });
 
