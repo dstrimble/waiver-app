@@ -176,6 +176,14 @@ describe("rank review sign-ups", () => {
       expect(found(order("Michael Barre", "m@work.example"), roster)).toEqual(["name", ["Big Mike"]]);
     });
 
+    it("finds a name with an accent however the accent was typed, or left off", () => {
+      const roster = [member("Michael Barr\u00e9", "michael@home.example")];
+
+      for (const typed of ["Michael Barre", "michael barr\u00e9", "Michael Barre\u0301", "Michael Barre'", "Michael Barre\u00b4"]) {
+        expect(found(order(typed, "m@work.example"), roster)).toEqual(["name", ["Michael Barr\u00e9"]]);
+      }
+    });
+
     it("reads a first name on the form as one of the buyer's family", () => {
       const roster = [
         member("Jennifer Stone", "jen@home.example", { belt: "blue", belt_tips: 1 }),

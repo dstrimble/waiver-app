@@ -14,7 +14,7 @@ export function nameKey(value) {
   return String(value || "")
     .normalize("NFD")
     .replace(/\p{M}+/gu, "")
-    .replace(/['\u2018\u2019`]/g, "")
+    .replace(/['\u2018\u2019`\u00b4]/g, "")
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
