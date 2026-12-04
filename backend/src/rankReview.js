@@ -6,6 +6,26 @@
 // review ("Rank Review - December"), listed newest first.
 const RANK_REVIEW = /rank review/i;
 
+// MatTracker's belts, lowest first.
+const BELTS = ["white", "blue", "purple", "brown", "black"];
+const NO_RANK = BELTS.length * 100;
+
+/** A member's place in the rank order: belt first, then stripes or degrees. */
+function rankOrder(member) {
+  const belt = BELTS.indexOf(String(member.belt || "").toLowerCase());
+  return belt < 0 ? NO_RANK : belt * 100 + (member.beltTips || 0);
+}
+
+/** Lowest rank first; then people with no rank on file; by name within a rank. */
+function byRank(a, b) {
+  return rankOrder(a) - rankOrder(b) || a.name.localeCompare(b.name);
+}
+
+/** Where a sign-up sorts: by its lowest-ranked member, and last when nobody was found. */
+function signupOrder(signup) {
+  return signup.members.length ? rankOrder(signup.members[0]) : NO_RANK + 1;
+}
+
 function nameKey(value) {
   return String(value || "")
     .toLowerCase()
@@ -72,14 +92,18 @@ export function buildRankReview(orders, roster = []) {
         paid: item.paid,
         answers: item.answers || [],
         matchedBy,
-        members: members.map(toMember),
+        members: members.map(toMember).sort(byRank),
       });
       byProduct.set(item.product, signups);
     }
   }
 
   const events = [...byProduct].map(([product, signups]) => {
-    signups.sort((a, b) => (a.name || a.email).localeCompare(b.name || b.email));
+    // The order the review runs in: white belts up to black belts.
+    signups.sort(
+      (a, b) =>
+        signupOrder(a) - signupOrder(b) || (a.name || a.email).localeCompare(b.name || b.email)
+    );
     const dates = signups.map((s) => s.signedUpAt).sort();
     return {
       product,
