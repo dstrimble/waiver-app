@@ -381,8 +381,8 @@ kubectl -n gravitas rollout restart deploy/backend
 ### Awarding a tip or a belt
 
 Each row found in MatIQ has a button that moves that person one step up in
-MatIQ, where it shows on their profile and goes into their rank history. It
-asks first, and says what they will become.
+MatIQ, where it shows on their profile and goes into their rank history. The
+button says what they will become.
 
 - **+1 tip** (**+1 degree** on a black belt) adds one tip.
 - **Promote to Purple**, on somebody with every tip, gives the next belt with
@@ -392,10 +392,16 @@ asks first, and says what they will become.
   rank typed on their sign-up form and a step: "Blue belt, 2 tips" on the form
   sets blue with three. With no rank on the form either, there is no button.
 
-The step is taken from the rank the page was showing. If that rank has changed
-since - somebody else awarded it, or the button was pressed twice - nothing is
-changed and the page says so. There is no undo here; a mistake is corrected in
-MatIQ.
+A button acts at once, with no "are you sure". A row that was stepped up in
+the last 24 hours has an **Undo** under its button, saying what the person
+held before; it puts back exactly that in MatIQ - the rank, when it was given
+and their rank history - or no rank, if the step was their first. Two steps
+are undone one at a time.
+
+Both the step and the undo are made from the rank the page was showing. If
+that rank has changed since - somebody else awarded it, the button was pressed
+twice, or the person has changed their own rank - nothing is changed and the
+page says so.
 
 It needs a third token, so that reading ranks never means changing them:
 

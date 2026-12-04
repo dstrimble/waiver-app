@@ -63,7 +63,22 @@ function signupOrder(signup) {
   return signup.members.length ? rankOrder(signup.members[0]) : UNKNOWN;
 }
 
-function toMember(row) {
+// A step can be taken back from the page for this long. It is for the slip
+// noticed while working down the list, not for changing last month's review.
+const UNDO_HOURS = 24;
+
+/** The step the page last gave them, if it is recent: { at, from } - from is null for no rank. */
+function recentStep(row, now) {
+  const step = row.review_step;
+  const at = step ? new Date(step.at).getTime() : NaN;
+  if (Number.isNaN(at) || now - at > UNDO_HOURS * 3600 * 1000) return null;
+  return {
+    at: step.at,
+    from: step.from?.belt ? { belt: step.from.belt, beltTips: step.from.belt_tips ?? 0 } : null,
+  };
+}
+
+function toMember(row, now = Date.now()) {
   return {
     // MatIQ's key for them: what a tip is sent against.
     member: row.member || null,
@@ -77,6 +92,8 @@ function toMember(row) {
     classes90Days: row.classes_90_days ?? 0,
     classesTotal: row.classes_total ?? 0,
     lastClass: row.last_class || null,
+    // Set when the page stepped them up lately, so the page can offer to undo it.
+    undo: recentStep(row, now),
   };
 }
 
@@ -115,7 +132,7 @@ export function buildRankReview(orders, roster = []) {
         // What a first rank in MatIQ is worked out from, for somebody with none there.
         formRank: formRank(item.answers),
         matchedBy,
-        members: members.map(toMember).sort(byRank),
+        members: members.map((m) => toMember(m)).sort(byRank),
       });
       byProduct.set(item.product, signups);
     }

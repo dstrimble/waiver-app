@@ -166,7 +166,6 @@ describe("RankReviewSection", () => {
     };
 
     const rows = (signups) => ({ ...withTips, events: [{ ...DATA.events[0], signups }] });
-    const yes = () => vi.spyOn(window, "confirm").mockReturnValue(true);
 
     it("has no button unless ranks can be sent to MatIQ", () => {
       render(<RankReviewSection data={DATA} onAwardTip={vi.fn()} />);
@@ -174,59 +173,86 @@ describe("RankReviewSection", () => {
       expect(screen.queryByRole("columnheader", { name: "Promote" })).toBeNull();
     });
 
-    it("asks first, sends the member and the step, and says what they are now", async () => {
+    it("sends the member and the step at once, with no question, and says what they are now", async () => {
       const onAwardTip = vi.fn().mockResolvedValue();
-      const confirm = yes();
+      const confirm = vi.spyOn(window, "confirm");
       render(<RankReviewSection data={tipData} onAwardTip={onAwardTip} />);
 
       fireEvent.click(screen.getByRole("button", { name: "+1 tip for Pat Lee" }));
 
-      expect(confirm).toHaveBeenCalledWith("Give Pat Lee one more tip? They become Blue, 3 stripes in MatIQ.");
+      expect(confirm).not.toHaveBeenCalled();
       expect(onAwardTip).toHaveBeenCalledWith(pat, { belt: "blue", beltTips: 3 });
       expect(await screen.findByText("Pat Lee is now Blue, 3 stripes in MatIQ.")).toBeInTheDocument();
       confirm.mockRestore();
     });
 
-    it("sends nothing when the question is answered no", () => {
-      const onAwardTip = vi.fn();
-      const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
-      render(<RankReviewSection data={tipData} onAwardTip={onAwardTip} />);
-
-      fireEvent.click(screen.getByRole("button", { name: "+1 tip for Pat Lee" }));
-
-      expect(onAwardTip).not.toHaveBeenCalled();
-      confirm.mockRestore();
-    });
-
     it("says why when MatIQ did not take it", async () => {
       const onAwardTip = vi.fn().mockRejectedValue(new Error("Their rank in MatIQ has changed since this page loaded. Nothing was changed."));
-      const confirm = yes();
       render(<RankReviewSection data={tipData} onAwardTip={onAwardTip} />);
 
       fireEvent.click(screen.getByRole("button", { name: "+1 tip for Pat Lee" }));
 
       expect(await screen.findByText(/Pat Lee: Their rank in MatIQ has changed/)).toBeInTheDocument();
-      confirm.mockRestore();
+    });
+
+    it("offers to undo a step given lately, and only that", async () => {
+      const stepped = { ...pat, beltTips: 3, undo: { at: "2026-12-04T19:30:00-06:00", from: { belt: "blue", beltTips: 2 } } };
+      const first = { ...PAT, name: "New Rank", member: "new_rank", belt: "white", beltTips: 1, undo: { at: "2026-12-04T19:31:00-06:00", from: null } };
+      const untouched = { ...PAT, name: "Sam Hill", member: "sam_hill", undo: null };
+      const onUndoRank = vi.fn().mockResolvedValue();
+      render(
+        <RankReviewSection
+          data={rows([
+            signup("Pat Lee", { matchedBy: "email", members: [stepped] }),
+            signup("New Rank", { matchedBy: "email", members: [first] }),
+            signup("Sam Hill", { matchedBy: "email", members: [untouched] }),
+          ])}
+          onAwardTip={vi.fn()}
+          onUndoRank={onUndoRank}
+        />
+      );
+
+      expect(screen.getAllByRole("button", { name: /^Undo for/ })).toHaveLength(2);
+      expect(screen.getByRole("button", { name: "Undo for New Rank: back to no rank" })).toHaveTextContent("Undo (was no rank)");
+      // The step button is still there: two tips in one night is allowed.
+      expect(screen.getByRole("button", { name: "+1 tip for Pat Lee" })).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole("button", { name: "Undo for Pat Lee: back to Blue, 2 stripes" }));
+
+      expect(onUndoRank).toHaveBeenCalledWith(stepped);
+      expect(await screen.findByText("Pat Lee is back to Blue, 2 stripes in MatIQ.")).toBeInTheDocument();
+    });
+
+    it("says why when the undo was refused", async () => {
+      const stepped = { ...pat, beltTips: 3, undo: { at: "2026-12-04T19:30:00-06:00", from: { belt: "blue", beltTips: 2 } } };
+      const onUndoRank = vi.fn().mockRejectedValue(new Error("Their rank in MatIQ has changed since this page loaded. Nothing was undone."));
+      render(
+        <RankReviewSection
+          data={rows([signup("Pat Lee", { matchedBy: "email", members: [stepped] })])}
+          onAwardTip={vi.fn()}
+          onUndoRank={onUndoRank}
+        />
+      );
+
+      fireEvent.click(screen.getByRole("button", { name: /^Undo for Pat Lee/ }));
+
+      expect(await screen.findByText(/Pat Lee: Their rank in MatIQ has changed .* Nothing was undone/)).toBeInTheDocument();
     });
 
     it("promotes a full belt to the next colour", async () => {
       const full = { ...PAT, name: "Full Belt", member: "full_belt", beltTips: 4 };
       const onAwardTip = vi.fn().mockResolvedValue();
-      const confirm = yes();
       render(<RankReviewSection data={rows([signup("Full Belt", { matchedBy: "email", members: [full] })])} onAwardTip={onAwardTip} />);
 
       fireEvent.click(screen.getByRole("button", { name: "Promote to Purple for Full Belt" }));
 
-      expect(confirm).toHaveBeenCalledWith("Promote Full Belt to Purple belt in MatIQ? They are Blue, 4 stripes now.");
       expect(onAwardTip).toHaveBeenCalledWith(full, { belt: "purple", beltTips: 0 });
       expect(await screen.findByText("Full Belt is now Purple in MatIQ.")).toBeInTheDocument();
-      confirm.mockRestore();
     });
 
     it("gives somebody with no rank in MatIQ the rank on their form, and a step", async () => {
       const none = { ...PAT, name: "No Rank", member: "no_rank", belt: null, beltTips: null };
       const onAwardTip = vi.fn().mockResolvedValue();
-      const confirm = yes();
       render(
         <RankReviewSection
           data={rows([
@@ -243,13 +269,9 @@ describe("RankReviewSection", () => {
 
       fireEvent.click(screen.getByRole("button", { name: "Set Blue, 3 stripes for No Rank" }));
 
-      expect(confirm).toHaveBeenCalledWith(
-        "No Rank has no rank in MatIQ. The sign-up form says Blue, 2 stripes. Set them to Blue, 3 stripes in MatIQ?"
-      );
       expect(onAwardTip).toHaveBeenCalledWith(none, { belt: "blue", beltTips: 3 });
       // Four tips on the form is a new belt.
       expect(screen.getByRole("button", { name: "Set Blue for Full Form" })).toBeInTheDocument();
-      confirm.mockRestore();
     });
 
     it("has no button at the top rank, with no rank anywhere, or for somebody not found", () => {

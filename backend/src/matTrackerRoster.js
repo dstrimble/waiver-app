@@ -97,28 +97,25 @@ export function nextRank({ belt, beltTips }) {
   return next ? { belt: next, beltTips: 0 } : null;
 }
 
+const wire = (rank) => (rank ? { belt: rank.belt, belt_tips: rank.beltTips } : null);
+
 /**
- * Move one member one step up in MatIQ, or give somebody with no rank there
- * their first.
- *
- * `from` is the rank the page was showing, null for none; `to` is the rank to
- * give. MatIQ changes it only while they still hold `from`, so a second click
- * or a stale page changes nothing. Resolves to { ok, status, rank?, error? }:
- * status is "awarded", or "rank_changed" / "at_most" with the rank as MatIQ
- * has it, or "failed".
+ * One rank change sent to MatIQ. Resolves to { ok, status, rank?, error? }:
+ * status is what MatIQ said ("awarded", "undone"), or on a refusal
+ * "rank_changed" / "at_most" / "nothing_to_undo" with the rank as MatIQ has
+ * it, or "failed".
  */
-export async function awardRank({ member, from, to, awardedBy }) {
+async function sendRank(path, payload) {
   const config = getRankConfig();
   if (!config.enabled) return { ok: false, status: "off", error: "Changing ranks is not set up." };
 
-  const wire = (rank) => (rank ? { belt: rank.belt, belt_tips: rank.beltTips } : null);
   let res;
   let body = {};
   try {
-    res = await fetch(config.url, {
+    res = await fetch(new URL(path, config.url).href, {
       method: "POST",
       headers: { Authorization: `Bearer ${config.token}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ member, from: wire(from), to: wire(to), awarded_by: awardedBy || "" }),
+      body: JSON.stringify(payload),
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
     body = await res.json().catch(() => ({}));
@@ -127,16 +124,39 @@ export async function awardRank({ member, from, to, awardedBy }) {
     return { ok: false, status: "failed", error: "Could not reach MatIQ. Nothing was changed as far as we know; refresh to check." };
   }
 
-  const rank = body.belt
+  const rank = "belt" in body
     ? { member: body.member, name: body.name, belt: body.belt, beltTips: body.belt_tips, rankSince: body.rank_since || null }
     : null;
   // Either way the roster we are holding may now be out of date.
   if (res.ok || res.status === 409) cache = null;
-  if (res.ok) return { ok: true, status: "awarded", rank };
+  if (res.ok) return { ok: true, status: body.status, rank };
   if (res.status === 409) return { ok: false, status: body.status || "rank_changed", rank };
-  if (res.status === 404) return { ok: false, status: "failed", error: "MatIQ has no member by that name." };
-  console.error(`MatIQ refused a rank: HTTP ${res.status}`, body);
+  if (res.status === 404 && body.detail === "No member by that name") {
+    return { ok: false, status: "failed", error: "MatIQ has no member by that name." };
+  }
+  console.error(`MatIQ refused a rank change: HTTP ${res.status}`, body);
   return { ok: false, status: "failed", error: "MatIQ did not accept the change." };
+}
+
+/**
+ * Move one member one step up in MatIQ, or give somebody with no rank there
+ * their first.
+ *
+ * `from` is the rank the page was showing, null for none; `to` is the rank to
+ * give. MatIQ changes it only while they still hold `from`, so a second click
+ * or a stale page changes nothing.
+ */
+export function awardRank({ member, from, to, awardedBy }) {
+  return sendRank("/api/rank/tip", { member, from: wire(from), to: wire(to), awarded_by: awardedBy || "" });
+}
+
+/**
+ * Take back the last step this page gave a member. `from` is the rank they
+ * hold now, the one the step gave; MatIQ puts back exactly what they had, and
+ * only while they still hold `from`.
+ */
+export function undoRank({ member, from }) {
+  return sendRank("/api/rank/undo", { member, from: wire(from) });
 }
 
 export function resetRosterCache() {

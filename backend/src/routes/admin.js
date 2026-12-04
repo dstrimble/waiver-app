@@ -5,7 +5,7 @@ import { sendFollowUpNow } from "../followUpEmails.js";
 import { syncWaiverNow } from "../matTracker.js";
 import { getWaiverStats } from "../waiverStats.js";
 import { getConversion, getMembersAndSales, getRankReview } from "../squarespaceStats.js";
-import { awardRank, isRank, nextRank } from "../matTrackerRoster.js";
+import { awardRank, isRank, nextRank, undoRank } from "../matTrackerRoster.js";
 import { rankReviewPdfFilename, renderRankReviewPdf } from "../rankReviewPdf.js";
 import {
   clean,
@@ -483,6 +483,32 @@ adminRouter.post("/rank-review/tip", requireAdmin, async (req, res) => {
       result.status === "at_most"
         ? "There is no rank above the one they hold."
         : "Their rank in MatIQ has changed since this page loaded. Nothing was changed.",
+  });
+});
+
+/**
+ * Take back the last step this page gave one member. The body names the
+ * member and the rank the page is showing: { member, belt, beltTips }.
+ */
+adminRouter.post("/rank-review/undo", requireAdmin, async (req, res) => {
+  const member = typeof req.body?.member === "string" ? req.body.member.trim() : "";
+  const from = {
+    belt: typeof req.body?.belt === "string" ? req.body.belt.trim().toLowerCase() : "",
+    beltTips: Number(req.body?.beltTips),
+  };
+  if (!member || !isRank(from)) return res.status(400).json({ error: "Say who, and the rank they hold now." });
+
+  const result = await undoRank({ member, from });
+  if (result.ok) return res.json({ status: "undone", rank: result.rank });
+  if (result.status === "off") return res.status(503).json({ error: result.error });
+  if (result.status === "failed") return res.status(502).json({ error: result.error });
+  return res.status(409).json({
+    status: result.status,
+    rank: result.rank,
+    error:
+      result.status === "nothing_to_undo"
+        ? "There is nothing to undo for them."
+        : "Their rank in MatIQ has changed since this page loaded. Nothing was undone.",
   });
 });
 

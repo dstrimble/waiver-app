@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { adminAwardTip, adminGetRankReview, adminGetRankReviewPdf } from "../api.js";
+import { adminAwardTip, adminGetRankReview, adminGetRankReviewPdf, adminUndoRank } from "../api.js";
 import RankReviewSection from "../components/RankReview.jsx";
 
 /** Rank review page: Squarespace sign-ups beside rank and attendance from MatIQ. */
@@ -53,6 +53,14 @@ export default function RankReviewAdmin({ auth }) {
     }
   }
 
+  async function undoRank(member) {
+    try {
+      await adminUndoRank(auth, { member: member.member, belt: member.belt, beltTips: member.beltTips || 0 });
+    } finally {
+      await load();
+    }
+  }
+
   return (
     <RankReviewSection
       data={data}
@@ -61,6 +69,7 @@ export default function RankReviewAdmin({ auth }) {
       onRefresh={() => load(true)}
       onDownloadPdf={downloadPdf}
       onAwardTip={awardTip}
+      onUndoRank={undoRank}
     />
   );
 }

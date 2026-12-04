@@ -63,40 +63,29 @@ function promotion(signup, member) {
   if (member.belt) {
     const to = nextRank(member);
     if (!to) return { why: "Top rank" };
-    if (to.belt !== member.belt) {
-      return {
-        to,
-        label: `Promote to ${rankLabel(to)}`,
-        ask: `Promote ${member.name} to ${rankLabel(to)} belt in MatIQ? They are ${rankLabel(member)} now.`,
-      };
-    }
-    const unit = member.belt === "black" ? "degree" : "tip";
-    return {
-      to,
-      label: `+1 ${unit}`,
-      ask: `Give ${member.name} one more ${unit}? They become ${rankLabel(to)} in MatIQ.`,
-    };
+    if (to.belt !== member.belt) return { to, label: `Promote to ${rankLabel(to)}` };
+    return { to, label: `+1 ${member.belt === "black" ? "degree" : "tip"}` };
   }
   if (!signup.formRank) return { why: "No rank in MatIQ or on the form" };
   const to = nextRank(signup.formRank) || signup.formRank;
-  return {
-    to,
-    label: `Set ${rankLabel(to)}`,
-    ask: `${member.name} has no rank in MatIQ. The sign-up form says ${rankLabel(signup.formRank)}. Set them to ${rankLabel(to)} in MatIQ?`,
-  };
+  return { to, label: `Set ${rankLabel(to)}` };
 }
 
-function EventTable({ event, withRanks, onAwardTip }) {
+/** What somebody held before the step that can be undone: "Blue, 2 stripes", or "no rank". */
+const before = (member) => (member.undo.from ? rankLabel(member.undo.from) : "no rank");
+
+function EventTable({ event, withRanks, onAwardTip, onUndoRank }) {
   const [busy, setBusy] = useState("");
   const [notice, setNotice] = useState(null);
 
-  async function award(member, step) {
-    if (!window.confirm(step.ask)) return;
+  // No "are you sure": the list is worked down a name at a time, and a wrong
+  // click is taken back with the Undo that then appears on the row.
+  async function send(member, action, done) {
     setBusy(member.member);
     setNotice(null);
     try {
-      await onAwardTip(member, step.to);
-      setNotice({ text: `${member.name} is now ${rankLabel(step.to)} in MatIQ.` });
+      await action();
+      setNotice({ text: done });
     } catch (err) {
       setNotice({ error: true, text: `${member.name}: ${err.message || "Nothing was changed."}` });
     } finally {
@@ -104,19 +93,48 @@ function EventTable({ event, withRanks, onAwardTip }) {
     }
   }
 
+  const award = (member, step) =>
+    send(member, () => onAwardTip(member, step.to), `${member.name} is now ${rankLabel(step.to)} in MatIQ.`);
+
+  const undo = (member) =>
+    send(
+      member,
+      () => onUndoRank(member),
+      member.undo.from
+        ? `${member.name} is back to ${before(member)} in MatIQ.`
+        : `${member.name} has no rank in MatIQ again.`
+    );
+
   function promoteCell(signup, member) {
     const step = promotion(signup, member);
-    if (!step.to) return <span className="rank-review-note">{step.why}</span>;
+    const sending = busy === member.member;
     return (
-      <button
-        type="button"
-        className="viz-toggle"
-        disabled={busy === member.member}
-        onClick={() => award(member, step)}
-        aria-label={`${step.label} for ${member.name}`}
-      >
-        {busy === member.member ? "Sending..." : step.label}
-      </button>
+      <span className="rank-review-actions">
+        {step.to ? (
+          <button
+            type="button"
+            className="viz-toggle"
+            disabled={sending}
+            onClick={() => award(member, step)}
+            aria-label={`${step.label} for ${member.name}`}
+          >
+            {sending ? "Sending..." : step.label}
+          </button>
+        ) : (
+          <span className="rank-review-note">{step.why}</span>
+        )}
+        {member.undo && onUndoRank ? (
+          <button
+            type="button"
+            className="rank-review-undo"
+            disabled={sending}
+            onClick={() => undo(member)}
+            aria-label={`Undo for ${member.name}: back to ${before(member)}`}
+          >
+            Undo (was {before(member)})
+          </button>
+        ) : null}
+      </span>
     );
   }
 
@@ -211,7 +229,15 @@ function EventTable({ event, withRanks, onAwardTip }) {
  * attendance MatIQ has for them. Sign-ups are still listed when
  * MatIQ is not connected or not answering; the page says which.
  */
-export default function RankReviewSection({ data, loading, error, onRefresh, onDownloadPdf, onAwardTip }) {
+export default function RankReviewSection({
+  data,
+  loading,
+  error,
+  onRefresh,
+  onDownloadPdf,
+  onAwardTip,
+  onUndoRank,
+}) {
   const [picked, setPicked] = useState("");
   const [pdfBusy, setPdfBusy] = useState(false);
   const [pdfError, setPdfError] = useState("");
@@ -314,6 +340,7 @@ export default function RankReviewSection({ data, loading, error, onRefresh, onD
             event={event}
             withRanks={withRanks}
             onAwardTip={data.matTracker.canAwardTips ? onAwardTip : undefined}
+            onUndoRank={onUndoRank}
           />
         </section>
       </>
