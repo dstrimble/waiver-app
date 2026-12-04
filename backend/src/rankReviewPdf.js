@@ -1,4 +1,5 @@
 import PDFDocument from "pdfkit";
+import { rankReviewRows } from "./rankReview.js";
 
 const MARGIN = 36;
 const INK = "#111111";
@@ -60,8 +61,7 @@ export function rankReviewTable(event, { withRanks }) {
       : []),
   ];
 
-  const rows = event.signups.flatMap((signup) =>
-    (signup.members.length ? signup.members : [null]).map((member) => [
+  const rows = rankReviewRows(event).map(({ signup, member }) => [
       {
         text: `${signup.name || "-"}${signup.quantity > 1 ? ` (${signup.quantity} places)` : ""}`,
         note: signup.email || "",
@@ -83,8 +83,7 @@ export function rankReviewTable(event, { withRanks }) {
             ]
           : [{ text: "Not found" }, ...Array.from({ length: 6 }, () => ({ text: "-" }))]
         : []),
-    ])
-  );
+  ]);
 
   return { columns, rows };
 }
