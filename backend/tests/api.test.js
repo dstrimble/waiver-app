@@ -912,6 +912,24 @@ describe("squarespace members", () => {
     expect(stats.totals.monthlyRevenue).toBe(91.67);
   });
 
+  it("lists the coupons on what a member pays now, not ones from earlier charges", () => {
+    const first = order("2026-07-01", [["Physical Membership", 57.5, "PAYWALL_PRODUCT", 115]], {
+      coupons: [{ name: "First month half off", code: "HALF" }],
+    });
+    const renewal = order("2026-08-01", [["Physical Membership", 100, "PAYWALL_PRODUCT", 115]], {
+      coupons: [{ name: "Loyalty", code: "LOYAL15" }],
+    });
+    const child = order("2026-08-01", [["Add Child", 40, "PAYWALL_PRODUCT", 50]], {
+      coupons: [{ name: "Loyalty", code: "LOYAL15" }, { name: "Sibling", code: "" }],
+    });
+
+    expect(buildMemberStats([first, renewal, child], opts).current[0].coupons).toEqual([
+      { name: "Loyalty", code: "LOYAL15" },
+      { name: "Sibling", code: "" },
+    ]);
+    expect(buildMemberStats([order("2026-08-01", [["Physical Membership", 100]])], opts).current[0].coupons).toEqual([]);
+  });
+
   it("reports what members pay after discounts", () => {
     const discounted = order("2026-08-01", [["Physical Membership", 57.5, "PAYWALL_PRODUCT", 115]]);
 
@@ -1087,6 +1105,7 @@ describe("GET /api/admin/members", () => {
       testmode: false,
       subtotal: { value: "115.00" },
       discountTotal: { value: "57.50" },
+      discountLines: [{ name: "Half off", promoCode: "HALF50", amount: { value: "57.50" } }],
       lineItems: [
         {
           productName: "Physical Membership",
@@ -1169,6 +1188,7 @@ describe("GET /api/admin/members", () => {
     const pat = res.body.members.current.find((r) => r.email === "pat@example.com");
     // Half off: the discount is taken out of what they pay.
     expect(pat.monthlyAmount).toBe(57.5);
+    expect(pat.coupons).toEqual([{ name: "Half off", code: "HALF50" }]);
     // Test-mode orders and billing addresses never reach the page.
     expect(res.body.sales.totals.allTime.total).toBe(115);
     expect(JSON.stringify(res.body)).not.toContain("1 Main St");

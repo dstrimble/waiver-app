@@ -62,10 +62,20 @@ function chargesFor(order) {
         paid: item.paid,
         annual,
         name: order.name,
+        coupons: order.coupons || [],
         start,
         end: start + days * DAY_MS,
       };
     });
+}
+
+/** Each coupon once, however many of the charges carry it. */
+function couponsOn(charges) {
+  const seen = new Map();
+  for (const coupon of charges.flatMap((c) => c.coupons)) {
+    seen.set(`${coupon.name}\n${coupon.code}`.toLowerCase(), coupon);
+  }
+  return [...seen.values()];
 }
 
 /** Merge overlapping charge windows into continuous spans. Input is sorted. */
@@ -122,6 +132,9 @@ export function buildMemberStats(orders, { now = Date.now(), timeZone = displayT
       lastChargedAt: new Date(charges[charges.length - 1].start).toISOString(),
       plans: active.filter((c) => !c.isChild).map((c) => c.product).sort(),
       addChild: active.some((c) => c.isChild),
+      // The coupons on what they pay now: those used on the latest charge of
+      // each plan still running, not ones from earlier months.
+      coupons: couponsOn(active),
       // What the account currently pays after discounts, split by period so a
       // year paid up front is never folded into a monthly figure.
       monthlyAmount: active.filter((c) => !c.annual).reduce((n, c) => n + c.paid, 0),

@@ -49,6 +49,14 @@ function toOrder(order) {
     paymentState: order.paymentState,
     // Discount names, so staff discounts (the coaches') can be told apart.
     discounts: (order.discountLines || []).map((line) => String(line.name || "")),
+    // The same discounts as the gym named them, with the code typed at
+    // checkout. A discount applied automatically has no code.
+    coupons: (order.discountLines || [])
+      .map((line) => ({
+        name: String(line.name || "").trim(),
+        code: String(line.promoCode || "").trim(),
+      }))
+      .filter((coupon) => coupon.name || coupon.code),
     items: (order.lineItems || []).map((item) => {
       const unitPrice = Number(item.unitPricePaid?.value) || 0;
       const quantity = Number(item.quantity) || 1;
