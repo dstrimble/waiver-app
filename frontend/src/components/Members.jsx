@@ -36,6 +36,19 @@ function couponLabel(coupon) {
   return coupon.code && !same ? `${coupon.name} (${coupon.code})` : coupon.name;
 }
 
+/** When they last paid, with a warning under it if the payment after that has not come through. */
+function LastCharged({ member }) {
+  let warning = null;
+  if (member.paymentFailedAt) warning = `Payment failed ${formatDate(member.paymentFailedAt)}`;
+  else if (member.renewalOverdue) warning = "Renewal overdue";
+  return (
+    <>
+      {formatDate(member.lastChargedAt)}
+      {warning ? <span className="member-payment-warning">{warning}</span> : null}
+    </>
+  );
+}
+
 function share(part, whole) {
   return whole ? `${Math.round((part / whole) * 100)}% of sales` : "";
 }
@@ -151,7 +164,7 @@ function MembersPanel({ members, onSaveNote }) {
             <h3>Current members</h3>
             <p className="viz-sub">
               {members.current.length} paying accounts, not counting coaches. Add Child is shown
-              apart from the plan. Coupon is the one on their latest charge. Notes are yours: they save when you leave the box.
+              apart from the plan. Coupon is the one they signed up with. Red under Last charged means the payment after it failed or is overdue. Notes are yours: they save when you leave the box.
             </p>
           </div>
         </header>
@@ -176,7 +189,7 @@ function MembersPanel({ members, onSaveNote }) {
                       formatDate(row.memberSince),
                       paying(row),
                       (row.coupons || []).map(couponLabel).join(", ") || "-",
-                      formatDate(row.lastChargedAt),
+                      <LastCharged member={row} />,
                       <MemberNote member={row} onSave={onSaveNote} />,
                     ].map((value, index) => (
                       <td key={MEMBER_COLUMNS[index]} role="cell" data-label={MEMBER_COLUMNS[index]}>

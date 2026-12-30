@@ -78,6 +78,27 @@ function couponsOn(charges) {
   return [...seen.values()];
 }
 
+/**
+ * The charge that began each plan still running: the checkout the member
+ * signed up at. Renewals are followed back for as long as each one landed
+ * before the last ran out, so somebody who left and came back is judged by the
+ * checkout they came back at. Input is one account's charges, oldest first.
+ */
+function signupCharges(charges, now) {
+  const byPlan = new Map();
+  for (const charge of charges) {
+    byPlan.set(charge.product, [...(byPlan.get(charge.product) || []), charge]);
+  }
+  const signups = [];
+  for (const list of byPlan.values()) {
+    let index = list.length - 1;
+    if (list[index].end < now) continue;
+    while (index > 0 && list[index].start <= list[index - 1].end) index -= 1;
+    signups.push(list[index]);
+  }
+  return signups;
+}
+
 /** Merge overlapping charge windows into continuous spans. Input is sorted. */
 function spansFor(charges) {
   const spans = [];
@@ -97,7 +118,18 @@ function spansFor(charges) {
  * membership charges. Children added to a membership are tracked alongside
  * but never counted as members.
  */
-export function buildMemberStats(orders, { now = Date.now(), timeZone = displayTimezone() } = {}) {
+export function buildMemberStats(
+  orders,
+  { now = Date.now(), timeZone = displayTimezone(), failedOrders = [] } = {}
+) {
+  // When each account last had a membership payment fail, as Squarespace reports it.
+  const lastFailure = new Map();
+  for (const order of failedOrders) {
+    const at = Date.parse(order.createdOn);
+    if (!order.email || !(order.items || []).some((item) => item.type === MEMBERSHIP_TYPE)) continue;
+    if (at > (lastFailure.get(order.email) || 0)) lastFailure.set(order.email, at);
+  }
+
   const byEmail = new Map();
   const coachCharges = new Map();
   for (const order of orders) {
@@ -123,18 +155,27 @@ export function buildMemberStats(orders, { now = Date.now(), timeZone = displayT
     for (const charge of charges) latestByPlan.set(charge.product, charge);
     const active = [...latestByPlan.values()].filter((c) => c.end >= now);
 
+    const lastCharge = charges[charges.length - 1].start;
+    const failedAt = lastFailure.get(email) || 0;
+
     accounts.push({
       email,
       name: [...charges].reverse().find((c) => c.name)?.name || "",
       memberSpans: spansFor(memberCharges),
       childSpans: spansFor(childCharges),
       memberSince: memberCharges.length ? new Date(memberCharges[0].start).toISOString() : null,
-      lastChargedAt: new Date(charges[charges.length - 1].start).toISOString(),
+      lastChargedAt: new Date(lastCharge).toISOString(),
+      // A failed payment only counts while nothing has been paid since.
+      paymentFailedAt: failedAt > lastCharge ? new Date(failedAt).toISOString() : null,
+      // What a charge paid for has run out and no renewal has come: the
+      // account is only still listed because of the grace week. Squarespace
+      // does not always say a renewal failed, so this is the surer sign.
+      renewalOverdue: active.some((c) => c.end - GRACE_DAYS * DAY_MS < now),
       plans: active.filter((c) => !c.isChild).map((c) => c.product).sort(),
       addChild: active.some((c) => c.isChild),
-      // The coupons on what they pay now: those used on the latest charge of
-      // each plan still running, not ones from earlier months.
-      coupons: couponsOn(active),
+      // The coupons used at the checkout where they signed up for what they
+      // hold now. Squarespace is not relied on to repeat them on renewals.
+      coupons: couponsOn(signupCharges(charges, now)),
       // What the account currently pays after discounts, split by period so a
       // year paid up front is never folded into a monthly figure.
       monthlyAmount: active.filter((c) => !c.annual).reduce((n, c) => n + c.paid, 0),
