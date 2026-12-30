@@ -9,7 +9,7 @@ const SALES_SERIES = [
 
 // Each cell carries its column name, which the phone card layout shows beside
 // the value once the header row is hidden.
-const MEMBER_COLUMNS = ["Name", "Email", "Plan", "Add Child", "Member since", "Paying", "Last charged", "Notes"];
+const MEMBER_COLUMNS = ["Name", "Email", "Plan", "Add Child", "Member since", "Paying", "Coupon", "Last charged", "Notes"];
 const NOTE_MAX_LENGTH = 2000;
 
 function formatDate(value) {
@@ -27,6 +27,13 @@ function paying(row) {
   if (row.monthlyAmount || !row.annualAmount) parts.push(`${cents(row.monthlyAmount)}/mo`);
   if (row.annualAmount) parts.push(`${cents(row.annualAmount)}/yr`);
   return parts.join(" + ");
+}
+
+/** The coupon as the gym named it, with the code typed at checkout when that says more. */
+function couponLabel(coupon) {
+  if (!coupon.name) return coupon.code;
+  const same = coupon.name.toLowerCase() === coupon.code.toLowerCase();
+  return coupon.code && !same ? `${coupon.name} (${coupon.code})` : coupon.name;
 }
 
 function share(part, whole) {
@@ -144,7 +151,7 @@ function MembersPanel({ members, onSaveNote }) {
             <h3>Current members</h3>
             <p className="viz-sub">
               {members.current.length} paying accounts, not counting coaches. Add Child is shown
-              apart from the plan. Notes are yours: they save when you leave the box.
+              apart from the plan. Coupon is the one on their latest charge. Notes are yours: they save when you leave the box.
             </p>
           </div>
         </header>
@@ -168,6 +175,7 @@ function MembersPanel({ members, onSaveNote }) {
                       row.addChild ? "Yes" : "-",
                       formatDate(row.memberSince),
                       paying(row),
+                      (row.coupons || []).map(couponLabel).join(", ") || "-",
                       formatDate(row.lastChargedAt),
                       <MemberNote member={row} onSave={onSaveNote} />,
                     ].map((value, index) => (

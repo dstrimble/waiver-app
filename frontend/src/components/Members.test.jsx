@@ -22,6 +22,11 @@ const DATA = {
         monthlyAmount: 125,
         annualAmount: 0,
         note: "Pays for two kids",
+        coupons: [
+          { name: "Family half off", code: "FAMILY50" },
+          { name: "LOYAL", code: "loyal" },
+          { name: "Founders rate", code: "" },
+        ],
       },
     ],
   },
@@ -46,6 +51,8 @@ describe("MembersSection", () => {
     const cells = within(row).getAllByRole("cell").map((c) => c.textContent);
     expect(cells.slice(0, 4)).toEqual(["Pat Lee", "pat@example.com", "Physical Membership", "Yes"]);
     expect(cells[5]).toBe("$125/mo");
+    // The coupon's name, with its code when the two differ.
+    expect(cells[6]).toBe("Family half off (FAMILY50), LOYAL, Founders rate");
   });
 
   it("shows sales totals split by category", () => {
@@ -71,7 +78,7 @@ describe("MembersSection", () => {
     const labels = within(row)
       .getAllByRole("cell")
       .map((cell) => cell.getAttribute("data-label"));
-    expect(labels).toEqual(["Name", "Email", "Plan", "Add Child", "Member since", "Paying", "Last charged", "Notes"]);
+    expect(labels).toEqual(["Name", "Email", "Plan", "Add Child", "Member since", "Paying", "Coupon", "Last charged", "Notes"]);
   });
 
   it("shows each member's note and saves a change when the box is left", async () => {
