@@ -4,6 +4,7 @@ import { hashPasscode, verifyPasscode } from "../adminPasscode.js";
 import { sendFollowUpNow } from "../followUpEmails.js";
 import { syncWaiverNow } from "../matTracker.js";
 import { getWaiverStats } from "../waiverStats.js";
+import { NOTE_MAX_LENGTH, noteEmail, saveMemberNote } from "../memberNotes.js";
 import { getConversion, getMembersAndSales, getRankReview } from "../squarespaceStats.js";
 import { awardRank, isRank, nextRank, undoRank } from "../matTrackerRoster.js";
 import { rankReviewPdfFilename, renderRankReviewPdf } from "../rankReviewPdf.js";
@@ -406,6 +407,27 @@ function squarespaceRoute(load) {
 
 /** Members and sales, for the membership page. */
 adminRouter.get("/members", requireAdmin, squarespaceRoute(getMembersAndSales));
+
+/**
+ * Save the note kept beside one member: { email, note }. An empty note clears it.
+ */
+adminRouter.put("/members/note", requireAdmin, async (req, res) => {
+  const email = noteEmail(req.body?.email);
+  if (!email) return res.status(400).json({ error: "Say which member the note is for." });
+  if (typeof req.body?.note !== "string") return res.status(400).json({ error: "A note is text." });
+  const note = req.body.note.trim();
+  if (note.length > NOTE_MAX_LENGTH) {
+    return res.status(400).json({ error: `Keep a note under ${NOTE_MAX_LENGTH} characters.` });
+  }
+
+  try {
+    await saveMemberNote({ email, note, updatedBy: req.adminUser?.email || "passcode" });
+    return res.json({ ok: true, email, note });
+  } catch (err) {
+    console.error("Failed to save a member note:", err);
+    return res.status(500).json({ error: "Could not save the note." });
+  }
+});
 
 /** Waiver signers who became members, for the waiver page. */
 adminRouter.get("/conversion", requireAdmin, squarespaceRoute(getConversion));

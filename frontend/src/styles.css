@@ -1184,6 +1184,48 @@ input[type="checkbox"] {
   max-height: 480px;
 }
 
+/* The note beside each member: a small box that grows with what is typed. */
+.member-note {
+  display: grid;
+  gap: 0.15rem;
+  min-width: 14rem;
+}
+
+.member-note textarea {
+  padding: 0.3rem 0.45rem;
+  border-radius: 6px;
+  font-size: inherit;
+  line-height: 1.35;
+  white-space: pre-wrap;
+  field-sizing: content;
+  min-height: 1.95rem;
+  max-height: 9rem;
+}
+
+.member-note-status {
+  color: var(--muted);
+  font-size: 0.72rem;
+  white-space: normal;
+}
+
+.member-note-status:empty {
+  display: none;
+}
+
+.member-note-status.is-error {
+  color: var(--error);
+}
+
+.member-note-retry {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 /* Rank review: which review, and how a sign-up was tied to a member. The table
    is wide, so it scrolls inside its card instead of pushing the page out. */
 .rank-review > * {
@@ -1376,6 +1418,10 @@ input[type="checkbox"] {
 
   .viz-table td:first-child::before {
     content: none;
+  }
+
+  .member-note {
+    min-width: 0;
   }
 
   .viz-card {

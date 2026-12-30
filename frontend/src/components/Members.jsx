@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { MembersOverTime, StackedColumns, StatTiles, monthLabel } from "./Charts.jsx";
 
 const SALES_SERIES = [
@@ -9,7 +9,8 @@ const SALES_SERIES = [
 
 // Each cell carries its column name, which the phone card layout shows beside
 // the value once the header row is hidden.
-const MEMBER_COLUMNS = ["Name", "Email", "Plan", "Add Child", "Member since", "Paying", "Last charged"];
+const MEMBER_COLUMNS = ["Name", "Email", "Plan", "Add Child", "Member since", "Paying", "Last charged", "Notes"];
+const NOTE_MAX_LENGTH = 2000;
 
 function formatDate(value) {
   if (!value) return "-";
@@ -32,7 +33,80 @@ function share(part, whole) {
   return whole ? `${Math.round((part / whole) * 100)}% of sales` : "";
 }
 
-function MembersPanel({ members }) {
+/**
+ * The gym's own note beside a member. It saves when the box is left, so there
+ * is no button to remember; the line under it says where the note stands.
+ */
+function MemberNote({ member, onSave }) {
+  const [saved, setSaved] = useState(member.note || "");
+  const [value, setValue] = useState(saved);
+  const [status, setStatus] = useState("");
+  const [error, setError] = useState("");
+  const saving = useRef(false);
+
+  // A refresh can bring a note somebody else wrote. It is shown unless this
+  // box holds something not yet saved.
+  useEffect(() => {
+    const fresh = member.note || "";
+    setSaved((previous) => {
+      setValue((current) => (current.trim() === previous ? fresh : current));
+      return fresh;
+    });
+  }, [member.note]);
+
+  async function save() {
+    const note = value.trim();
+    if (saving.current) return;
+    if (note === saved) {
+      setValue(note);
+      return;
+    }
+    saving.current = true;
+    setStatus("saving");
+    setError("");
+    try {
+      await onSave(member.email, note);
+      setSaved(note);
+      // Left alone if they have gone on typing while it saved.
+      setValue((current) => (current.trim() === note ? note : current));
+      setStatus("saved");
+    } catch (err) {
+      setError(err.message || "Could not save the note.");
+      setStatus("error");
+    } finally {
+      saving.current = false;
+    }
+  }
+
+  return (
+    <div className="member-note">
+      <textarea
+        rows={1}
+        maxLength={NOTE_MAX_LENGTH}
+        value={value}
+        placeholder="Add a note"
+        aria-label={`Notes for ${member.name || member.email}`}
+        onChange={(event) => {
+          setValue(event.target.value);
+          if (status !== "saving") setStatus("");
+        }}
+        onBlur={save}
+      />
+      <span className={`member-note-status${status === "error" ? " is-error" : ""}`} role="status">
+        {status === "saving" ? "Saving..." : null}
+        {status === "saved" ? "Saved" : null}
+        {status === "error" ? `${error} ` : null}
+        {status === "error" ? (
+          <button type="button" className="member-note-retry" onClick={save}>
+            Try again
+          </button>
+        ) : null}
+      </span>
+    </div>
+  );
+}
+
+function MembersPanel({ members, onSaveNote }) {
   const thisMonth = members.timeline[members.timeline.length - 1];
   return (
     <>
@@ -70,7 +144,7 @@ function MembersPanel({ members }) {
             <h3>Current members</h3>
             <p className="viz-sub">
               {members.current.length} paying accounts, not counting coaches. Add Child is shown
-              apart from the plan.
+              apart from the plan. Notes are yours: they save when you leave the box.
             </p>
           </div>
         </header>
@@ -95,6 +169,7 @@ function MembersPanel({ members }) {
                       formatDate(row.memberSince),
                       paying(row),
                       formatDate(row.lastChargedAt),
+                      <MemberNote member={row} onSave={onSaveNote} />,
                     ].map((value, index) => (
                       <td key={MEMBER_COLUMNS[index]} role="cell" data-label={MEMBER_COLUMNS[index]}>
                         {value}
@@ -168,7 +243,7 @@ function SalesPanel({ sales }) {
  * charges - Squarespace has no "is a member" flag - so the copy says so rather
  * than presenting the numbers as exact.
  */
-export default function MembersSection({ data, loading, error, onRefresh }) {
+export default function MembersSection({ data, loading, error, onRefresh, onSaveNote }) {
   let body = null;
   if (!data) {
     if (loading) body = <p className="empty-state">Loading members and sales from Squarespace...</p>;
@@ -182,7 +257,7 @@ export default function MembersSection({ data, loading, error, onRefresh }) {
   } else {
     body = (
       <>
-        <MembersPanel members={data.members} />
+        <MembersPanel members={data.members} onSaveNote={onSaveNote} />
         <h2 className="squarespace-subhead">Sales</h2>
         <SalesPanel sales={data.sales} />
       </>

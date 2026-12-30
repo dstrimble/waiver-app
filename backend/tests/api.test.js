@@ -1172,9 +1172,10 @@ describe("GET /api/admin/members", () => {
     // Test-mode orders and billing addresses never reach the page.
     expect(res.body.sales.totals.allTime.total).toBe(115);
     expect(JSON.stringify(res.body)).not.toContain("1 Main St");
-    // Membership data stays apart from the waivers: none are read here.
+    // Membership data stays apart from the waivers: only the notes are read here.
     expect(res.body.conversion).toBeUndefined();
-    expect(queryMock).not.toHaveBeenCalled();
+    expect(queryMock).toHaveBeenCalledTimes(1);
+    expect(queryMock.mock.calls[0][0]).toContain("member_notes");
 
     // Served from cache until a refresh is asked for.
     await auth(request(app).get("/api/admin/members"));
@@ -1183,6 +1184,46 @@ describe("GET /api/admin/members", () => {
     fetchMock.mockResolvedValueOnce(page([rawOrder("a")]));
     await auth(request(app).get("/api/admin/members?refresh=true"));
     expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it("puts each member's saved note beside them", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(page([rawOrder("a"), rawOrder("b", { customerEmail: "sam@example.com" })])));
+    queryMock.mockResolvedValue({ rows: [{ email: "pat@example.com", note: "Away until March" }] });
+
+    const res = await auth(request(createApp()).get("/api/admin/members"));
+
+    const notes = Object.fromEntries(res.body.members.current.map((m) => [m.email, m.note]));
+    expect(notes).toEqual({ "pat@example.com": "Away until March", "sam@example.com": "" });
+  });
+
+  it("saves a note under the member's email, and clears it when emptied", async () => {
+    queryMock.mockResolvedValue({ rows: [] });
+    const app = createApp();
+
+    const saved = await auth(request(app).put("/api/admin/members/note")).send({
+      email: " Pat@Example.com ",
+      note: "  Away until March ",
+    });
+    expect(saved.status).toBe(200);
+    expect(saved.body).toEqual({ ok: true, email: "pat@example.com", note: "Away until March" });
+    expect(queryMock.mock.calls[0][0]).toContain("INSERT INTO member_notes");
+    expect(queryMock.mock.calls[0][1]).toEqual(["pat@example.com", "Away until March", "passcode"]);
+
+    queryMock.mockClear();
+    const cleared = await auth(request(app).put("/api/admin/members/note")).send({ email: "pat@example.com", note: " " });
+    expect(cleared.status).toBe(200);
+    expect(queryMock.mock.calls[0][0]).toContain("DELETE FROM member_notes");
+  });
+
+  it("turns away a note with no member, no text, or too much of it", async () => {
+    const app = createApp();
+    const put = (body) => auth(request(app).put("/api/admin/members/note")).send(body);
+
+    expect((await request(app).put("/api/admin/members/note").send({ email: "pat@example.com", note: "x" })).status).toBe(401);
+    expect((await put({ note: "x" })).status).toBe(400);
+    expect((await put({ email: "pat@example.com" })).status).toBe(400);
+    expect((await put({ email: "pat@example.com", note: "x".repeat(2001) })).status).toBe(400);
+    expect(queryMock).not.toHaveBeenCalled();
   });
 
   it("reads discount names so coaches are left out of the members", async () => {
