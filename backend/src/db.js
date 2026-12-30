@@ -147,6 +147,16 @@ CREATE TABLE IF NOT EXISTS admin_sessions (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   expires_at TIMESTAMPTZ NOT NULL
 );
+
+-- Notes kept beside each member on the membership page. Members come from
+-- Squarespace and are not stored here, so a note is keyed by the email the
+-- member pays under.
+CREATE TABLE IF NOT EXISTS member_notes (
+  email      TEXT        PRIMARY KEY,
+  note       TEXT        NOT NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_by TEXT
+);
 `;
 
 async function seedAdminAuth() {

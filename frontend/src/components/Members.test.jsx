@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import MembersSection from "./Members.jsx";
 
@@ -21,6 +21,7 @@ const DATA = {
         lastChargedAt: "2026-09-01T12:00:00Z",
         monthlyAmount: 125,
         annualAmount: 0,
+        note: "Pays for two kids",
       },
     ],
   },
@@ -70,7 +71,42 @@ describe("MembersSection", () => {
     const labels = within(row)
       .getAllByRole("cell")
       .map((cell) => cell.getAttribute("data-label"));
-    expect(labels).toEqual(["Name", "Email", "Plan", "Add Child", "Member since", "Paying", "Last charged"]);
+    expect(labels).toEqual(["Name", "Email", "Plan", "Add Child", "Member since", "Paying", "Last charged", "Notes"]);
+  });
+
+  it("shows each member's note and saves a change when the box is left", async () => {
+    const onSaveNote = vi.fn().mockResolvedValue();
+    render(<MembersSection data={DATA} loading={false} error="" onRefresh={() => {}} onSaveNote={onSaveNote} />);
+
+    const box = screen.getByRole("textbox", { name: "Notes for Pat Lee" });
+    expect(box).toHaveValue("Pays for two kids");
+
+    // Leaving it untouched saves nothing.
+    fireEvent.blur(box);
+    expect(onSaveNote).not.toHaveBeenCalled();
+
+    fireEvent.change(box, { target: { value: "  Away until March " } });
+    fireEvent.blur(box);
+
+    expect(onSaveNote).toHaveBeenCalledWith("pat@example.com", "Away until March");
+    await waitFor(() => expect(screen.getByText("Saved")).toBeInTheDocument());
+    expect(box).toHaveValue("Away until March");
+  });
+
+  it("keeps what was typed and says so when a note does not save", async () => {
+    const onSaveNote = vi.fn().mockRejectedValueOnce(new Error("Could not save the note.")).mockResolvedValue();
+    render(<MembersSection data={DATA} loading={false} error="" onRefresh={() => {}} onSaveNote={onSaveNote} />);
+
+    const box = screen.getByRole("textbox", { name: "Notes for Pat Lee" });
+    fireEvent.change(box, { target: { value: "Injured" } });
+    fireEvent.blur(box);
+
+    await waitFor(() => expect(screen.getByText(/could not save the note/i)).toBeInTheDocument());
+    expect(box).toHaveValue("Injured");
+
+    fireEvent.click(screen.getByRole("button", { name: /try again/i }));
+    await waitFor(() => expect(screen.getByText("Saved")).toBeInTheDocument());
+    expect(onSaveNote).toHaveBeenCalledTimes(2);
   });
 
   it("says how many coaches were left out of the count", () => {

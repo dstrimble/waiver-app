@@ -1,5 +1,6 @@
 import { getOrders, isSquarespaceConfigured } from "./squarespace.js";
 import { buildMemberStats } from "./memberStats.js";
+import { loadMemberNotes } from "./memberNotes.js";
 import { buildSalesStats } from "./salesStats.js";
 import { buildConversionStats, loadWaiverSigners } from "./conversionStats.js";
 import { getRankConfig, getRoster } from "./matTrackerRoster.js";
@@ -11,11 +12,16 @@ import { buildRankReview } from "./rankReview.js";
 /** Members and sales, for the membership page. */
 export async function getMembersAndSales({ refresh = false } = {}) {
   if (!isSquarespaceConfigured()) return { configured: false };
-  const { orders, fetchedAt } = await getOrders({ refresh });
+  const [{ orders, fetchedAt }, notes] = await Promise.all([getOrders({ refresh }), loadMemberNotes()]);
+  const members = buildMemberStats(orders);
   return {
     configured: true,
     fetchedAt: new Date(fetchedAt).toISOString(),
-    members: buildMemberStats(orders),
+    // Notes are the gym's own, read fresh each time rather than cached with the orders.
+    members: {
+      ...members,
+      current: members.current.map((member) => ({ ...member, note: notes.get(member.email) || "" })),
+    },
     sales: buildSalesStats(orders),
   };
 }

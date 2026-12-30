@@ -95,6 +95,15 @@ export function adminGetMembers(auth, { refresh } = {}) {
   }).then(handle);
 }
 
+/** Save the note kept beside one member; an empty note clears it. */
+export function adminSaveMemberNote(auth, email, note) {
+  return fetch("/api/admin/members/note", {
+    method: "PUT",
+    headers: { ...authHeaders(auth), "Content-Type": "application/json" },
+    body: JSON.stringify({ email, note }),
+  }).then(handle);
+}
+
 export function adminGetRankReview(auth, { refresh } = {}) {
   return fetch(`/api/admin/rank-review${refresh ? "?refresh=true" : ""}`, {
     headers: authHeaders(auth),

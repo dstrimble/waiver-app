@@ -27,7 +27,8 @@ A standalone waiver submission app with e-signature support.
   is stored, emailed and sent to MatIQ like an online waiver, with the
   photo cropped to the page as its signature
 - Admin members and sales from Squarespace: members over time, current
-  members, and monthly sales split into memberships, retail and events
+  members with a note the gym can keep beside each one, and monthly sales
+  split into memberships, retail and events
 - Admin rank review: who signed up for each rank review on Squarespace, with
   the rank they hold and how much they have trained, from MatIQ
 - Admin listing endpoint secured by passcode header
@@ -65,6 +66,7 @@ npm run dev
 - `POST /api/admin/waivers/:id/restore` - bring an archived waiver back
 - `POST /api/admin/paper-waivers` - store a paper waiver typed in from its photo
 - `GET /api/admin/members` - members and sales from Squarespace
+- `PUT /api/admin/members/note` - save the note kept beside a member (`{ email, note }`; an empty note clears it)
 - `GET /api/admin/conversion` - how many waiver signers became members
 - `GET /api/admin/rank-review` - rank review sign-ups with rank and attendance
   (all three Squarespace routes take `?refresh=true` to skip the cache)
