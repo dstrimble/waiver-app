@@ -12,8 +12,11 @@ import { buildRankReview } from "./rankReview.js";
 /** Members and sales, for the membership page. */
 export async function getMembersAndSales({ refresh = false } = {}) {
   if (!isSquarespaceConfigured()) return { configured: false };
-  const [{ orders, fetchedAt }, notes] = await Promise.all([getOrders({ refresh }), loadMemberNotes()]);
-  const members = buildMemberStats(orders);
+  const [{ orders, failedOrders, fetchedAt }, notes] = await Promise.all([
+    getOrders({ refresh }),
+    loadMemberNotes(),
+  ]);
+  const members = buildMemberStats(orders, { failedOrders });
   return {
     configured: true,
     fetchedAt: new Date(fetchedAt).toISOString(),

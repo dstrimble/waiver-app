@@ -118,7 +118,18 @@ function spansFor(charges) {
  * membership charges. Children added to a membership are tracked alongside
  * but never counted as members.
  */
-export function buildMemberStats(orders, { now = Date.now(), timeZone = displayTimezone() } = {}) {
+export function buildMemberStats(
+  orders,
+  { now = Date.now(), timeZone = displayTimezone(), failedOrders = [] } = {}
+) {
+  // When each account last had a membership payment fail, as Squarespace reports it.
+  const lastFailure = new Map();
+  for (const order of failedOrders) {
+    const at = Date.parse(order.createdOn);
+    if (!order.email || !(order.items || []).some((item) => item.type === MEMBERSHIP_TYPE)) continue;
+    if (at > (lastFailure.get(order.email) || 0)) lastFailure.set(order.email, at);
+  }
+
   const byEmail = new Map();
   const coachCharges = new Map();
   for (const order of orders) {
@@ -144,13 +155,22 @@ export function buildMemberStats(orders, { now = Date.now(), timeZone = displayT
     for (const charge of charges) latestByPlan.set(charge.product, charge);
     const active = [...latestByPlan.values()].filter((c) => c.end >= now);
 
+    const lastCharge = charges[charges.length - 1].start;
+    const failedAt = lastFailure.get(email) || 0;
+
     accounts.push({
       email,
       name: [...charges].reverse().find((c) => c.name)?.name || "",
       memberSpans: spansFor(memberCharges),
       childSpans: spansFor(childCharges),
       memberSince: memberCharges.length ? new Date(memberCharges[0].start).toISOString() : null,
-      lastChargedAt: new Date(charges[charges.length - 1].start).toISOString(),
+      lastChargedAt: new Date(lastCharge).toISOString(),
+      // A failed payment only counts while nothing has been paid since.
+      paymentFailedAt: failedAt > lastCharge ? new Date(failedAt).toISOString() : null,
+      // What a charge paid for has run out and no renewal has come: the
+      // account is only still listed because of the grace week. Squarespace
+      // does not always say a renewal failed, so this is the surer sign.
+      renewalOverdue: active.some((c) => c.end - GRACE_DAYS * DAY_MS < now),
       plans: active.filter((c) => !c.isChild).map((c) => c.product).sort(),
       addChild: active.some((c) => c.isChild),
       // The coupons used at the checkout where they signed up for what they

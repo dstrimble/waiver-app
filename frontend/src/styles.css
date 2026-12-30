@@ -1184,6 +1184,13 @@ input[type="checkbox"] {
   max-height: 480px;
 }
 
+/* A failed or overdue payment, under the date of the last one that went through. */
+.member-payment-warning {
+  display: block;
+  color: var(--error);
+  font-weight: 700;
+}
+
 /* The note beside each member: a small box that grows with what is typed. */
 .member-note {
   display: grid;

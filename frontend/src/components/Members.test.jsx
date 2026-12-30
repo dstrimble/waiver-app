@@ -116,6 +116,35 @@ describe("MembersSection", () => {
     expect(onSaveNote).toHaveBeenCalledTimes(2);
   });
 
+  it("flags a failed or overdue payment under the last charge", () => {
+    const member = DATA.members.current[0];
+    const withMembers = (current) => ({ ...DATA, members: { ...DATA.members, current } });
+    const { rerender } = render(<MembersSection data={DATA} loading={false} error="" onRefresh={() => {}} />);
+    expect(document.querySelector(".member-payment-warning")).toBeNull();
+
+    rerender(
+      <MembersSection
+        data={withMembers([{ ...member, paymentFailedAt: "2026-10-01T12:00:00Z", renewalOverdue: true }])}
+        loading={false}
+        error=""
+        onRefresh={() => {}}
+      />
+    );
+    const failed = screen.getByText(/^Payment failed /);
+    expect(failed).toHaveClass("member-payment-warning");
+    expect(screen.queryByText("Renewal overdue")).not.toBeInTheDocument();
+
+    rerender(
+      <MembersSection
+        data={withMembers([{ ...member, renewalOverdue: true }])}
+        loading={false}
+        error=""
+        onRefresh={() => {}}
+      />
+    );
+    expect(screen.getByText("Renewal overdue")).toHaveClass("member-payment-warning");
+  });
+
   it("says how many coaches were left out of the count", () => {
     render(<MembersSection data={DATA} loading={false} error="" onRefresh={() => {}} />);
 

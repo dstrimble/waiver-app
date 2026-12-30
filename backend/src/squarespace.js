@@ -72,13 +72,17 @@ function toOrder(order) {
   };
 }
 
-async function fetchOrders() {
+// A plain listing leaves out orders whose payment failed; they are asked for
+// by name. A cursor is sent alone: Squarespace refuses it beside a filter.
+const FAILED_URL = `${ORDERS_URL}?paymentStates=FAILED`;
+
+async function fetchOrders(firstUrl = ORDERS_URL) {
   const key = apiKey();
   const orders = [];
   let cursor = null;
 
   do {
-    const url = cursor ? `${ORDERS_URL}?cursor=${encodeURIComponent(cursor)}` : ORDERS_URL;
+    const url = cursor ? `${ORDERS_URL}?cursor=${encodeURIComponent(cursor)}` : firstUrl;
     const res = await fetch(url, {
       headers: { Authorization: `Bearer ${key}`, "User-Agent": "waiver-app" },
     });
@@ -96,6 +100,24 @@ async function fetchOrders() {
   return orders;
 }
 
+/**
+ * Orders whose payment did not go through. They only add a warning beside a
+ * member, so a problem fetching them is logged and the page goes on without.
+ */
+async function fetchFailedOrders() {
+  try {
+    return (await fetchOrders(FAILED_URL)).filter((order) => order.paymentState === "FAILED");
+  } catch (err) {
+    console.error("Failed to load failed-payment orders from Squarespace:", err);
+    return [];
+  }
+}
+
+async function fetchEverything() {
+  const orders = await fetchOrders();
+  return { orders, failedOrders: await fetchFailedOrders() };
+}
+
 // Paging through every order takes a few dozen requests, so the result is held
 // for half an hour and concurrent callers share one fetch.
 let cache = null;
@@ -104,9 +126,9 @@ let inflight = null;
 export async function getOrders({ refresh = false } = {}) {
   if (!refresh && cache && Date.now() - cache.fetchedAt < CACHE_MS) return cache;
   if (!inflight) {
-    inflight = fetchOrders()
-      .then((orders) => {
-        cache = { orders, fetchedAt: Date.now() };
+    inflight = fetchEverything()
+      .then(({ orders, failedOrders }) => {
+        cache = { orders, failedOrders, fetchedAt: Date.now() };
         return cache;
       })
       .finally(() => {

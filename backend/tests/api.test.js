@@ -927,6 +927,30 @@ describe("squarespace members", () => {
     expect(buildMemberStats([order("2026-08-01", [["Physical Membership", 100]])], opts).current[0].coupons).toEqual([]);
   });
 
+  it("flags a payment that failed after the last one that went through", () => {
+    const paid = order("2026-08-01", [["Physical Membership", 100]]);
+    const failed = (day, extra) => order(day, [["Physical Membership", 100]], { paymentState: "FAILED", ...extra });
+    const stats = (failedOrders) => buildMemberStats([paid], { ...opts, failedOrders }).current[0];
+
+    expect(stats([])).toMatchObject({ paymentFailedAt: null, renewalOverdue: false });
+    expect(stats([failed("2026-08-15")]).paymentFailedAt).toBe("2026-08-15T12:00:00.000Z");
+    // Paid since, somebody else's, or not for a membership: nothing to flag.
+    expect(stats([failed("2026-07-15")]).paymentFailedAt).toBeNull();
+    expect(stats([failed("2026-08-15", { email: "sam@example.com" })]).paymentFailedAt).toBeNull();
+    expect(
+      stats([order("2026-08-15", [["T-shirt", 20, "PHYSICAL_PRODUCT"]], { paymentState: "FAILED" })]).paymentFailedAt
+    ).toBeNull();
+  });
+
+  it("flags a renewal as overdue once the month paid for has run out", () => {
+    const paid = order("2026-07-17", [["Physical Membership", 100]]);
+    const at = (day) => buildMemberStats([paid], { ...opts, now: Date.parse(`${day}T12:00:00Z`) }).current[0];
+
+    expect(at("2026-08-16").renewalOverdue).toBe(false);
+    // Still listed for the grace week, but the renewal has not come.
+    expect(at("2026-08-20").renewalOverdue).toBe(true);
+  });
+
   it("goes by the checkout a returning member came back at", () => {
     const old = order("2026-01-01", [["Physical Membership", 57.5, "PAYWALL_PRODUCT", 115]], {
       coupons: [{ name: "New year", code: "NY26" }],
@@ -1190,8 +1214,10 @@ describe("GET /api/admin/members", () => {
     const res = await auth(request(app).get("/api/admin/members"));
 
     expect(res.status).toBe(200);
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    // Two pages of orders, then the ones whose payment failed.
+    expect(fetchMock).toHaveBeenCalledTimes(3);
     expect(fetchMock.mock.calls[1][0]).toContain("cursor=next-page");
+    expect(fetchMock.mock.calls[2][0]).toContain("paymentStates=FAILED");
     expect(fetchMock.mock.calls[0][1].headers.Authorization).toBe("Bearer test-key");
 
     expect(res.body.configured).toBe(true);
@@ -1210,11 +1236,11 @@ describe("GET /api/admin/members", () => {
 
     // Served from cache until a refresh is asked for.
     await auth(request(app).get("/api/admin/members"));
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
 
     fetchMock.mockResolvedValueOnce(page([rawOrder("a")]));
     await auth(request(app).get("/api/admin/members?refresh=true"));
-    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(fetchMock).toHaveBeenCalledTimes(5);
   });
 
   it("puts each member's saved note beside them", async () => {
@@ -1225,6 +1251,24 @@ describe("GET /api/admin/members", () => {
 
     const notes = Object.fromEntries(res.body.members.current.map((m) => [m.email, m.note]));
     expect(notes).toEqual({ "pat@example.com": "Away until March", "sam@example.com": "" });
+  });
+
+  it("reads failed payments from Squarespace and flags the member", async () => {
+    const failedOn = new Date(Date.now() - 86400000).toISOString();
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValueOnce(page([rawOrder("a")]))
+        .mockResolvedValueOnce(page([rawOrder("f", { paymentState: "FAILED", createdOn: failedOn })]))
+    );
+
+    const res = await auth(request(createApp()).get("/api/admin/members"));
+
+    expect(res.body.members.totals.members).toBe(1);
+    expect(res.body.members.current[0].paymentFailedAt).toBe(failedOn);
+    // A failed order is never counted as a sale.
+    expect(res.body.sales.totals.allTime.total).toBe(57.5);
   });
 
   it("saves a note under the member's email, and clears it when emptied", async () => {
