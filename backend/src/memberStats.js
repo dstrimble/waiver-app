@@ -78,6 +78,27 @@ function couponsOn(charges) {
   return [...seen.values()];
 }
 
+/**
+ * The charge that began each plan still running: the checkout the member
+ * signed up at. Renewals are followed back for as long as each one landed
+ * before the last ran out, so somebody who left and came back is judged by the
+ * checkout they came back at. Input is one account's charges, oldest first.
+ */
+function signupCharges(charges, now) {
+  const byPlan = new Map();
+  for (const charge of charges) {
+    byPlan.set(charge.product, [...(byPlan.get(charge.product) || []), charge]);
+  }
+  const signups = [];
+  for (const list of byPlan.values()) {
+    let index = list.length - 1;
+    if (list[index].end < now) continue;
+    while (index > 0 && list[index].start <= list[index - 1].end) index -= 1;
+    signups.push(list[index]);
+  }
+  return signups;
+}
+
 /** Merge overlapping charge windows into continuous spans. Input is sorted. */
 function spansFor(charges) {
   const spans = [];
@@ -132,9 +153,9 @@ export function buildMemberStats(orders, { now = Date.now(), timeZone = displayT
       lastChargedAt: new Date(charges[charges.length - 1].start).toISOString(),
       plans: active.filter((c) => !c.isChild).map((c) => c.product).sort(),
       addChild: active.some((c) => c.isChild),
-      // The coupons on what they pay now: those used on the latest charge of
-      // each plan still running, not ones from earlier months.
-      coupons: couponsOn(active),
+      // The coupons used at the checkout where they signed up for what they
+      // hold now. Squarespace is not relied on to repeat them on renewals.
+      coupons: couponsOn(signupCharges(charges, now)),
       // What the account currently pays after discounts, split by period so a
       // year paid up front is never folded into a monthly figure.
       monthlyAmount: active.filter((c) => !c.annual).reduce((n, c) => n + c.paid, 0),

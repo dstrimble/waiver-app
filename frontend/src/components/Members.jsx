@@ -151,7 +151,7 @@ function MembersPanel({ members, onSaveNote }) {
             <h3>Current members</h3>
             <p className="viz-sub">
               {members.current.length} paying accounts, not counting coaches. Add Child is shown
-              apart from the plan. Coupon is the one on their latest charge. Notes are yours: they save when you leave the box.
+              apart from the plan. Coupon is the one they signed up with. Notes are yours: they save when you leave the box.
             </p>
           </div>
         </header>

@@ -912,22 +912,33 @@ describe("squarespace members", () => {
     expect(stats.totals.monthlyRevenue).toBe(91.67);
   });
 
-  it("lists the coupons on what a member pays now, not ones from earlier charges", () => {
-    const first = order("2026-07-01", [["Physical Membership", 57.5, "PAYWALL_PRODUCT", 115]], {
-      coupons: [{ name: "First month half off", code: "HALF" }],
-    });
-    const renewal = order("2026-08-01", [["Physical Membership", 100, "PAYWALL_PRODUCT", 115]], {
-      coupons: [{ name: "Loyalty", code: "LOYAL15" }],
-    });
+  it("lists the coupons a member signed up with, even when renewals do not carry them", () => {
+    const half = { name: "First month half off", code: "HALF" };
+    const signup = order("2026-07-01", [["Physical Membership", 57.5, "PAYWALL_PRODUCT", 115]], { coupons: [half] });
+    const renewal = order("2026-08-01", [["Physical Membership", 115]]);
     const child = order("2026-08-01", [["Add Child", 40, "PAYWALL_PRODUCT", 50]], {
-      coupons: [{ name: "Loyalty", code: "LOYAL15" }, { name: "Sibling", code: "" }],
+      coupons: [half, { name: "Sibling", code: "" }],
     });
 
-    expect(buildMemberStats([first, renewal, child], opts).current[0].coupons).toEqual([
-      { name: "Loyalty", code: "LOYAL15" },
+    expect(buildMemberStats([signup, renewal, child], opts).current[0].coupons).toEqual([
+      half,
       { name: "Sibling", code: "" },
     ]);
     expect(buildMemberStats([order("2026-08-01", [["Physical Membership", 100]])], opts).current[0].coupons).toEqual([]);
+  });
+
+  it("goes by the checkout a returning member came back at", () => {
+    const old = order("2026-01-01", [["Physical Membership", 57.5, "PAYWALL_PRODUCT", 115]], {
+      coupons: [{ name: "New year", code: "NY26" }],
+    });
+    const back = order("2026-07-01", [["Physical Membership", 100, "PAYWALL_PRODUCT", 115]], {
+      coupons: [{ name: "Welcome back", code: "BACK" }],
+    });
+    const renewal = order("2026-08-01", [["Physical Membership", 115]]);
+
+    expect(buildMemberStats([old, back, renewal], opts).current[0].coupons).toEqual([
+      { name: "Welcome back", code: "BACK" },
+    ]);
   });
 
   it("reports what members pay after discounts", () => {
