@@ -211,9 +211,9 @@ describe("MembersSection", () => {
   it("sorts by a column when its heading is clicked, and the other way on a second click", () => {
     const pat = DATA.members.current[0];
     const current = [
-      { ...pat, name: "Pat Lee", email: "pat@example.com", monthlyAmount: 125, note: "" },
-      { ...pat, name: "Al Young", email: "al@example.com", monthlyAmount: 0, annualAmount: 1200, note: "Zebra" },
-      { ...pat, name: "Sam Roe", email: "sam@example.com", monthlyAmount: 75, note: "apple" },
+      { ...pat, name: "Pat Lee", email: "pat@example.com", monthlyAmount: 125, note: "", lastChargedAt: "2026-09-03T12:00:00Z" },
+      { ...pat, name: "Al Young", email: "al@example.com", monthlyAmount: 0, annualAmount: 1200, note: "Zebra", lastChargedAt: "2026-09-09T12:00:00Z" },
+      { ...pat, name: "Sam Roe", email: "sam@example.com", monthlyAmount: 75, note: "apple", lastChargedAt: "2026-08-20T12:00:00Z" },
     ];
     render(
       <MembersSection data={{ ...DATA, members: { ...DATA.members, current } }} loading={false} error="" onRefresh={() => {}} />
@@ -223,9 +223,12 @@ describe("MembersSection", () => {
     const heading = (name) => screen.getByRole("columnheader", { name: new RegExp(`^${name}`) });
     const click = (name) => fireEvent.click(within(heading(name)).getByRole("button"));
 
-    // By name to begin with.
+    // To begin with, whoever was charged longest ago comes first.
+    expect(names()).toEqual(["Sam Roe", "Pat Lee", "Al Young"]);
+    expect(heading("Last charged")).toHaveAttribute("aria-sort", "ascending");
+
+    click("Name");
     expect(names()).toEqual(["Al Young", "Pat Lee", "Sam Roe"]);
-    expect(heading("Name")).toHaveAttribute("aria-sort", "ascending");
 
     // A year paid up front is weighed as a month of it: $100.
     click("Paying");
@@ -233,7 +236,7 @@ describe("MembersSection", () => {
     click("Paying");
     expect(names()).toEqual(["Pat Lee", "Al Young", "Sam Roe"]);
     expect(heading("Paying")).toHaveAttribute("aria-sort", "descending");
-    expect(heading("Name")).not.toHaveAttribute("aria-sort");
+    expect(heading("Last charged")).not.toHaveAttribute("aria-sort");
 
     // Text ignores capitals, and a member with no note goes last both ways.
     click("Notes");
