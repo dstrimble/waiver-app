@@ -208,6 +208,40 @@ describe("MembersSection", () => {
     });
   });
 
+  it("sorts by a column when its heading is clicked, and the other way on a second click", () => {
+    const pat = DATA.members.current[0];
+    const current = [
+      { ...pat, name: "Pat Lee", email: "pat@example.com", monthlyAmount: 125, note: "" },
+      { ...pat, name: "Al Young", email: "al@example.com", monthlyAmount: 0, annualAmount: 1200, note: "Zebra" },
+      { ...pat, name: "Sam Roe", email: "sam@example.com", monthlyAmount: 75, note: "apple" },
+    ];
+    render(
+      <MembersSection data={{ ...DATA, members: { ...DATA.members, current } }} loading={false} error="" onRefresh={() => {}} />
+    );
+    const names = () =>
+      screen.getAllByRole("row").slice(1).map((row) => within(row).getAllByRole("cell")[0].textContent);
+    const heading = (name) => screen.getByRole("columnheader", { name: new RegExp(`^${name}`) });
+    const click = (name) => fireEvent.click(within(heading(name)).getByRole("button"));
+
+    // By name to begin with.
+    expect(names()).toEqual(["Al Young", "Pat Lee", "Sam Roe"]);
+    expect(heading("Name")).toHaveAttribute("aria-sort", "ascending");
+
+    // A year paid up front is weighed as a month of it: $100.
+    click("Paying");
+    expect(names()).toEqual(["Sam Roe", "Al Young", "Pat Lee"]);
+    click("Paying");
+    expect(names()).toEqual(["Pat Lee", "Al Young", "Sam Roe"]);
+    expect(heading("Paying")).toHaveAttribute("aria-sort", "descending");
+    expect(heading("Name")).not.toHaveAttribute("aria-sort");
+
+    // Text ignores capitals, and a member with no note goes last both ways.
+    click("Notes");
+    expect(names()).toEqual(["Sam Roe", "Al Young", "Pat Lee"]);
+    click("Notes");
+    expect(names()).toEqual(["Al Young", "Sam Roe", "Pat Lee"]);
+  });
+
   it("says how many coaches were left out of the count", () => {
     render(<MembersSection data={DATA} loading={false} error="" onRefresh={() => {}} />);
 
