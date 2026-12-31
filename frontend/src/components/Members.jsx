@@ -120,6 +120,32 @@ function PaymentEmailForm({ member, draft, onSend, onClose }) {
   );
 }
 
+// What each column sorts by. Text sorts as text, the rest as numbers.
+const SORT_VALUE = {
+  Name: (m) => m.name || m.email,
+  Email: (m) => m.email,
+  Plan: (m) => m.plans.join(", "),
+  "Add Child": (m) => (m.addChild ? 1 : 0),
+  "Member since": (m) => Date.parse(m.memberSince) || null,
+  // A year paid up front counts as a twelfth of it a month.
+  Paying: (m) => m.monthlyAmount + m.annualAmount / 12,
+  Coupon: (m) => (m.coupons || []).map(couponLabel).join(", "),
+  "Last charged": (m) => Date.parse(m.lastChargedAt) || null,
+  Notes: (m) => m.note || "",
+};
+
+/** Members in the order asked for. A row with nothing in that column goes last either way. */
+function sortMembers(members, { column, descending }) {
+  const value = SORT_VALUE[column];
+  const blank = (v) => v === "" || v === null;
+  return [...members].sort((a, b) => {
+    const [x, y] = [value(a), value(b)];
+    if (blank(x) || blank(y)) return blank(x) - blank(y);
+    const order = typeof x === "string" ? x.localeCompare(y, undefined, { sensitivity: "base" }) : x - y;
+    return descending ? -order : order;
+  });
+}
+
 function share(part, whole) {
   return whole ? `${Math.round((part / whole) * 100)}% of sales` : "";
 }
@@ -203,6 +229,12 @@ function MembersPanel({ members, paymentEmail, onSaveNote, onSendPaymentEmail })
   const [emailing, setEmailing] = useState(null);
   const emailingMember = members.current.find((m) => m.email === emailing);
   const canEmail = Boolean(paymentEmail && onSendPaymentEmail);
+  // Longest since a charge first, which puts anybody overdue at the top.
+  const [sort, setSort] = useState({ column: "Last charged", descending: false });
+  const rows = sortMembers(members.current, sort);
+  // A second click on the same header turns the order round.
+  const sortBy = (column) =>
+    setSort((current) => ({ column, descending: current.column === column && !current.descending }));
   return (
     <>
       <StatTiles
@@ -239,7 +271,7 @@ function MembersPanel({ members, paymentEmail, onSaveNote, onSendPaymentEmail })
             <h3>Current members</h3>
             <p className="viz-sub">
               {members.current.length} paying accounts, not counting coaches. Add Child is shown
-              apart from the plan. Coupon is the one they signed up with. Red under Last charged means the payment after it failed or is overdue; you can email them about it from there. Notes are yours: they save when you leave the box.
+              apart from the plan. Coupon is the one they signed up with. Red under Last charged means the payment after it failed or is overdue; you can email them about it from there. Click a column heading to sort by it. Notes are yours: they save when you leave the box.
             </p>
           </div>
         </header>
@@ -258,12 +290,22 @@ function MembersPanel({ members, paymentEmail, onSaveNote, onSendPaymentEmail })
               <thead role="rowgroup">
                 <tr role="row">
                   {MEMBER_COLUMNS.map((c) => (
-                    <th key={c} scope="col" role="columnheader">{c}</th>
+                    <th
+                      key={c}
+                      scope="col"
+                      role="columnheader"
+                      aria-sort={sort.column === c ? (sort.descending ? "descending" : "ascending") : undefined}
+                    >
+                      <button type="button" className="viz-sort" onClick={() => sortBy(c)}>
+                        {c}
+                        <span aria-hidden="true">{sort.column === c ? (sort.descending ? " ▼" : " ▲") : ""}</span>
+                      </button>
+                    </th>
                   ))}
                 </tr>
               </thead>
               <tbody role="rowgroup">
-                {members.current.map((row) => (
+                {rows.map((row) => (
                   <tr key={row.email} role="row">
                     {[
                       row.name || "-",

@@ -915,6 +915,22 @@ input[type="checkbox"] {
   background: var(--viz-surface);
 }
 
+/* A column heading that sorts the table when clicked. */
+.viz-sort {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.viz-sort:hover,
+th[aria-sort] .viz-sort {
+  color: var(--ink);
+}
+
 /* Destructive and one-off actions in the waiver detail panel. */
 .waiver-actions {
   display: flex;
