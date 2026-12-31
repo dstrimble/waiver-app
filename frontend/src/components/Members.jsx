@@ -44,8 +44,9 @@ function LastCharged({ member, onEmail }) {
   let warning = null;
   if (member.paymentFailedAt) warning = `Payment failed ${formatDate(member.paymentFailedAt)}`;
   else if (member.renewalOverdue) warning = "Renewal overdue";
+  // One box, so the phone card layout sets it beside its label as a whole.
   return (
-    <>
+    <div>
       {formatDate(member.lastChargedAt)}
       {warning ? <span className="member-payment-warning">{warning}</span> : null}
       {warning && onEmail ? (
@@ -56,7 +57,7 @@ function LastCharged({ member, onEmail }) {
       {warning && member.paymentEmailSentAt ? (
         <span className="member-payment-emailed">Emailed {formatDate(member.paymentEmailSentAt)}</span>
       ) : null}
-    </>
+    </div>
   );
 }
 

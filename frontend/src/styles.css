@@ -656,6 +656,13 @@ input[type="checkbox"] {
   margin-top: 1.4rem;
 }
 
+/* A grid item is as wide as its contents by default, which let a wide table
+   push its card past the edge of the page, where it was cut off. Held to the
+   page's width, the table scrolls inside its card instead. */
+.viz-dashboard > * {
+  min-width: 0;
+}
+
 .viz-two-up {
   display: grid;
   gap: 1rem;
@@ -1184,6 +1191,19 @@ input[type="checkbox"] {
   max-height: 480px;
 }
 
+/* The members table has more columns than the page is wide, so its cells wrap
+   to fit rather than running off the side. An email breaks wherever it must. */
+.members-table-wrap .viz-table th,
+.members-table-wrap .viz-table td {
+  white-space: normal;
+  vertical-align: top;
+}
+
+.members-table-wrap .viz-table td[data-label="Email"] {
+  min-width: 10.5rem;
+  overflow-wrap: anywhere;
+}
+
 /* A failed or overdue payment, under the date of the last one that went through. */
 .member-payment-warning {
   display: block;
@@ -1199,6 +1219,7 @@ input[type="checkbox"] {
   color: var(--ink);
   font: inherit;
   text-decoration: underline;
+  text-align: left;
   cursor: pointer;
 }
 
@@ -1243,7 +1264,7 @@ input[type="checkbox"] {
 .member-note {
   display: grid;
   gap: 0.15rem;
-  min-width: 14rem;
+  min-width: 11rem;
 }
 
 .member-note textarea {
@@ -1475,7 +1496,8 @@ input[type="checkbox"] {
     content: none;
   }
 
-  .member-note {
+  .member-note,
+  .members-table-wrap .viz-table td[data-label="Email"] {
     min-width: 0;
   }
 
