@@ -223,9 +223,13 @@ describe("MembersSection", () => {
     const heading = (name) => screen.getByRole("columnheader", { name: new RegExp(`^${name}`) });
     const click = (name) => fireEvent.click(within(heading(name)).getByRole("button"));
 
-    // To begin with, whoever was charged longest ago comes first.
+    // To begin with, whoever was charged most recently comes first.
+    expect(names()).toEqual(["Al Young", "Pat Lee", "Sam Roe"]);
+    expect(heading("Last charged")).toHaveAttribute("aria-sort", "descending");
+
+    // A click on that heading turns it round: longest ago first.
+    click("Last charged");
     expect(names()).toEqual(["Sam Roe", "Pat Lee", "Al Young"]);
-    expect(heading("Last charged")).toHaveAttribute("aria-sort", "ascending");
 
     click("Name");
     expect(names()).toEqual(["Al Young", "Pat Lee", "Sam Roe"]);

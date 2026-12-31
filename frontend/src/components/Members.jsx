@@ -229,8 +229,8 @@ function MembersPanel({ members, paymentEmail, onSaveNote, onSendPaymentEmail })
   const [emailing, setEmailing] = useState(null);
   const emailingMember = members.current.find((m) => m.email === emailing);
   const canEmail = Boolean(paymentEmail && onSendPaymentEmail);
-  // Longest since a charge first, which puts anybody overdue at the top.
-  const [sort, setSort] = useState({ column: "Last charged", descending: false });
+  // The most recently charged first, to begin with.
+  const [sort, setSort] = useState({ column: "Last charged", descending: true });
   const rows = sortMembers(members.current, sort);
   // A second click on the same header turns the order round.
   const sortBy = (column) =>
