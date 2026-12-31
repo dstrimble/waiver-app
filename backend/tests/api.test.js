@@ -1165,20 +1165,34 @@ describe("GET /api/admin/members", () => {
   beforeEach(() => {
     resetSquarespaceCache();
     queryMock.mockReset();
-    // The waiver signers matched against members.
-    queryMock.mockResolvedValue({
-      rows: [
-        {
-          email: "pat@example.com",
-          signed_at: new Date(Date.now() - 6 * 86400000),
-          followed_up: true,
-          waiver_ids: ["31"],
-        },
-      ],
-    });
+    sendMailMock.mockReset();
+    sendMailMock.mockResolvedValue({ messageId: "1", accepted: [], rejected: [] });
+    tables();
     process.env.ADMIN_PASSCODE = "changeme";
     process.env.SQUARESPACE_API_KEY = "test-key";
   });
+
+  // What the database holds: the gym's notes, who has been emailed about a
+  // payment, and (anything else asked) the waiver signers matched to members.
+  function tables({ notes = [], emailed = [] } = {}) {
+    queryMock.mockImplementation(async (sql) => {
+      if (sql.includes("INSERT INTO member_payment_emails")) return { rows: [{ sent_at: SENT_AT }] };
+      if (sql.includes("member_notes")) return { rows: notes };
+      if (sql.includes("member_payment_emails")) return { rows: emailed };
+      return {
+        rows: [
+          {
+            email: "pat@example.com",
+            signed_at: new Date(Date.now() - 6 * 86400000),
+            followed_up: true,
+            waiver_ids: ["31"],
+          },
+        ],
+      };
+    });
+  }
+  const SENT_AT = "2026-12-30T15:00:00.000Z";
+  const sqlRun = () => queryMock.mock.calls.map(([sql]) => sql);
 
   afterEach(() => {
     delete process.env.SQUARESPACE_API_KEY;
@@ -1229,10 +1243,11 @@ describe("GET /api/admin/members", () => {
     // Test-mode orders and billing addresses never reach the page.
     expect(res.body.sales.totals.allTime.total).toBe(115);
     expect(JSON.stringify(res.body)).not.toContain("1 Main St");
-    // Membership data stays apart from the waivers: only the notes are read here.
+    // Membership data stays apart from the waivers: only the gym's notes and
+    // who has been emailed about a payment are read here.
     expect(res.body.conversion).toBeUndefined();
-    expect(queryMock).toHaveBeenCalledTimes(1);
-    expect(queryMock.mock.calls[0][0]).toContain("member_notes");
+    expect(sqlRun()).toHaveLength(2);
+    expect(sqlRun().every((sql) => /member_notes|member_payment_emails/.test(sql))).toBe(true);
 
     // Served from cache until a refresh is asked for.
     await auth(request(app).get("/api/admin/members"));
@@ -1245,7 +1260,7 @@ describe("GET /api/admin/members", () => {
 
   it("puts each member's saved note beside them", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(page([rawOrder("a"), rawOrder("b", { customerEmail: "sam@example.com" })])));
-    queryMock.mockResolvedValue({ rows: [{ email: "pat@example.com", note: "Away until March" }] });
+    tables({ notes: [{ email: "pat@example.com", note: "Away until March" }] });
 
     const res = await auth(request(createApp()).get("/api/admin/members"));
 
@@ -1269,6 +1284,73 @@ describe("GET /api/admin/members", () => {
     expect(res.body.members.current[0].paymentFailedAt).toBe(failedOn);
     // A failed order is never counted as a sale.
     expect(res.body.sales.totals.allTime.total).toBe(57.5);
+  });
+
+  describe("emailing a member about a payment", () => {
+    const overdueOn = new Date(Date.now() - 33 * 86400000).toISOString();
+    const MESSAGE = { email: " Pat@Example.com ", subject: "Your payment", body: "Hi Pat,\n\nPlease update your card.\n" };
+    const send = (app, body = MESSAGE) => auth(request(app).post("/api/admin/members/payment-email")).send(body);
+    // One member, last charged long enough ago that their renewal is overdue.
+    const stubOrders = (createdOn = overdueOn) =>
+      vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(page([rawOrder("a", { createdOn })])));
+
+    it("hands the page a draft and when each member was last emailed", async () => {
+      stubOrders();
+      tables({ emailed: [{ email: "pat@example.com", sent_at: new Date(SENT_AT) }] });
+
+      const res = await auth(request(createApp()).get("/api/admin/members"));
+
+      expect(res.body.members.current[0]).toMatchObject({ renewalOverdue: true, paymentEmailSentAt: SENT_AT });
+      expect(res.body.paymentEmail.subject).toMatch(/payment didn't go through/);
+      expect(res.body.paymentEmail.body).toMatch(/^Hi \{name\},/);
+    });
+
+    it("sends what was written to the member and records when", async () => {
+      stubOrders();
+
+      const res = await send(createApp());
+
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({ ok: true, email: "pat@example.com", sentAt: SENT_AT });
+      expect(sendMailMock).toHaveBeenCalledTimes(1);
+      expect(sendMailMock.mock.calls[0][0]).toMatchObject({
+        to: "pat@example.com",
+        subject: "Your payment",
+        text: "Hi Pat,\n\nPlease update your card.",
+      });
+      const insert = queryMock.mock.calls.find(([sql]) => sql.includes("INSERT INTO member_payment_emails"));
+      expect(insert[1]).toEqual(["pat@example.com", "passcode"]);
+    });
+
+    it("sends nothing to somebody who is paid up or is not a member", async () => {
+      stubOrders(recent);
+      const app = createApp();
+
+      const paidUp = await send(app);
+      expect(paidUp.status).toBe(409);
+      expect((await send(app, { ...MESSAGE, email: "stranger@example.com" })).status).toBe(409);
+      expect(sendMailMock).not.toHaveBeenCalled();
+    });
+
+    it("records nothing when the email does not go", async () => {
+      stubOrders();
+      sendMailMock.mockRejectedValue(new Error("smtp down"));
+
+      const res = await send(createApp());
+
+      expect(res.status).toBe(502);
+      expect(sqlRun().some((sql) => sql.includes("INSERT INTO member_payment_emails"))).toBe(false);
+    });
+
+    it("needs a sign-in, a member, a subject and a message", async () => {
+      const app = createApp();
+
+      expect((await request(app).post("/api/admin/members/payment-email").send(MESSAGE)).status).toBe(401);
+      expect((await send(app, { ...MESSAGE, email: "" })).status).toBe(400);
+      expect((await send(app, { ...MESSAGE, subject: " " })).status).toBe(400);
+      expect((await send(app, { ...MESSAGE, body: "" })).status).toBe(400);
+      expect(sendMailMock).not.toHaveBeenCalled();
+    });
   });
 
   it("saves a note under the member's email, and clears it when emptied", async () => {

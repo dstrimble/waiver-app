@@ -36,8 +36,11 @@ function couponLabel(coupon) {
   return coupon.code && !same ? `${coupon.name} (${coupon.code})` : coupon.name;
 }
 
-/** When they last paid, with a warning under it if the payment after that has not come through. */
-function LastCharged({ member }) {
+/**
+ * When they last paid, with a warning under it if the payment after that has
+ * not come through, a way to email them about it, and when that was last done.
+ */
+function LastCharged({ member, onEmail }) {
   let warning = null;
   if (member.paymentFailedAt) warning = `Payment failed ${formatDate(member.paymentFailedAt)}`;
   else if (member.renewalOverdue) warning = "Renewal overdue";
@@ -45,7 +48,74 @@ function LastCharged({ member }) {
     <>
       {formatDate(member.lastChargedAt)}
       {warning ? <span className="member-payment-warning">{warning}</span> : null}
+      {warning && onEmail ? (
+        <button type="button" className="member-payment-email" onClick={onEmail}>
+          {member.paymentEmailSentAt ? "Email them again" : "Email them"}
+        </button>
+      ) : null}
+      {warning && member.paymentEmailSentAt ? (
+        <span className="member-payment-emailed">Emailed {formatDate(member.paymentEmailSentAt)}</span>
+      ) : null}
     </>
+  );
+}
+
+const firstName = (member) => (member.name || "").trim().split(/\s+/)[0] || "there";
+
+/**
+ * The email about a failed or overdue payment, to read over and change before
+ * it goes. Nothing is sent until Send is pressed.
+ */
+function PaymentEmailForm({ member, draft, onSend, onClose }) {
+  const [subject, setSubject] = useState(draft.subject);
+  const [body, setBody] = useState(() => draft.body.replaceAll("{name}", firstName(member)));
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState("");
+  const form = useRef(null);
+
+  // The table scrolls inside its card, so the form may open out of sight.
+  useEffect(() => {
+    form.current?.scrollIntoView?.({ block: "nearest" });
+  }, []);
+
+  async function send(event) {
+    event.preventDefault();
+    setSending(true);
+    setError("");
+    try {
+      await onSend(member.email, { subject, body });
+      onClose();
+    } catch (err) {
+      setError(err.message || "The email could not be sent.");
+      setSending(false);
+    }
+  }
+
+  return (
+    <form className="member-email-form" ref={form} onSubmit={send} aria-label={`Email ${member.name || member.email}`}>
+      <p className="member-email-to">
+        To <strong>{member.name || member.email}</strong>
+        {member.name ? ` (${member.email})` : ""}, from the gym's address.
+        {member.paymentEmailSentAt ? ` Last emailed ${formatDate(member.paymentEmailSentAt)}.` : ""}
+      </p>
+      <label>
+        Subject
+        <input type="text" value={subject} maxLength={200} required onChange={(e) => setSubject(e.target.value)} />
+      </label>
+      <label>
+        Message
+        <textarea rows={11} value={body} maxLength={5000} required onChange={(e) => setBody(e.target.value)} />
+      </label>
+      {error ? <p className="error">{error}</p> : null}
+      <div className="member-email-actions">
+        <button type="submit" className="viz-toggle member-email-send" disabled={sending}>
+          {sending ? "Sending..." : "Send email"}
+        </button>
+        <button type="button" className="viz-toggle" onClick={onClose} disabled={sending}>
+          Cancel
+        </button>
+      </div>
+    </form>
   );
 }
 
@@ -126,8 +196,12 @@ function MemberNote({ member, onSave }) {
   );
 }
 
-function MembersPanel({ members, onSaveNote }) {
+function MembersPanel({ members, paymentEmail, onSaveNote, onSendPaymentEmail }) {
   const thisMonth = members.timeline[members.timeline.length - 1];
+  // Who an email is being written to, by the email they pay under.
+  const [emailing, setEmailing] = useState(null);
+  const emailingMember = members.current.find((m) => m.email === emailing);
+  const canEmail = Boolean(paymentEmail && onSendPaymentEmail);
   return (
     <>
       <StatTiles
@@ -164,10 +238,19 @@ function MembersPanel({ members, onSaveNote }) {
             <h3>Current members</h3>
             <p className="viz-sub">
               {members.current.length} paying accounts, not counting coaches. Add Child is shown
-              apart from the plan. Coupon is the one they signed up with. Red under Last charged means the payment after it failed or is overdue. Notes are yours: they save when you leave the box.
+              apart from the plan. Coupon is the one they signed up with. Red under Last charged means the payment after it failed or is overdue; you can email them about it from there. Notes are yours: they save when you leave the box.
             </p>
           </div>
         </header>
+        {canEmail && emailingMember ? (
+          <PaymentEmailForm
+            key={emailingMember.email}
+            member={emailingMember}
+            draft={paymentEmail}
+            onSend={onSendPaymentEmail}
+            onClose={() => setEmailing(null)}
+          />
+        ) : null}
         {members.current.length ? (
           <div className="viz-table-wrap members-table-wrap">
             <table className="viz-table" role="table">
@@ -189,7 +272,7 @@ function MembersPanel({ members, onSaveNote }) {
                       formatDate(row.memberSince),
                       paying(row),
                       (row.coupons || []).map(couponLabel).join(", ") || "-",
-                      <LastCharged member={row} />,
+                      <LastCharged member={row} onEmail={canEmail ? () => setEmailing(row.email) : null} />,
                       <MemberNote member={row} onSave={onSaveNote} />,
                     ].map((value, index) => (
                       <td key={MEMBER_COLUMNS[index]} role="cell" data-label={MEMBER_COLUMNS[index]}>
@@ -264,7 +347,7 @@ function SalesPanel({ sales }) {
  * charges - Squarespace has no "is a member" flag - so the copy says so rather
  * than presenting the numbers as exact.
  */
-export default function MembersSection({ data, loading, error, onRefresh, onSaveNote }) {
+export default function MembersSection({ data, loading, error, onRefresh, onSaveNote, onSendPaymentEmail }) {
   let body = null;
   if (!data) {
     if (loading) body = <p className="empty-state">Loading members and sales from Squarespace...</p>;
@@ -278,7 +361,12 @@ export default function MembersSection({ data, loading, error, onRefresh, onSave
   } else {
     body = (
       <>
-        <MembersPanel members={data.members} onSaveNote={onSaveNote} />
+        <MembersPanel
+          members={data.members}
+          paymentEmail={data.paymentEmail}
+          onSaveNote={onSaveNote}
+          onSendPaymentEmail={onSendPaymentEmail}
+        />
         <h2 className="squarespace-subhead">Sales</h2>
         <SalesPanel sales={data.sales} />
       </>

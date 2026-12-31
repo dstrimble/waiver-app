@@ -95,6 +95,15 @@ export function adminGetMembers(auth, { refresh } = {}) {
   }).then(handle);
 }
 
+/** Email a member whose payment failed or is overdue; resolves to { sentAt }. */
+export function adminSendPaymentEmail(auth, email, { subject, body }) {
+  return fetch("/api/admin/members/payment-email", {
+    method: "POST",
+    headers: { ...authHeaders(auth), "Content-Type": "application/json" },
+    body: JSON.stringify({ email, subject, body }),
+  }).then(handle);
+}
+
 /** Save the note kept beside one member; an empty note clears it. */
 export function adminSaveMemberNote(auth, email, note) {
   return fetch("/api/admin/members/note", {

@@ -5,7 +5,13 @@ import { sendFollowUpNow } from "../followUpEmails.js";
 import { syncWaiverNow } from "../matTracker.js";
 import { getWaiverStats } from "../waiverStats.js";
 import { NOTE_MAX_LENGTH, noteEmail, saveMemberNote } from "../memberNotes.js";
-import { getConversion, getMembersAndSales, getRankReview } from "../squarespaceStats.js";
+import { getConversion, getMembersAndSales, getRankReview, isPaymentOverdue } from "../squarespaceStats.js";
+import {
+  canSendPaymentEmail,
+  PAYMENT_EMAIL_BODY_MAX,
+  PAYMENT_EMAIL_SUBJECT_MAX,
+  sendPaymentEmail,
+} from "../memberPaymentEmails.js";
 import { awardRank, isRank, nextRank, undoRank } from "../matTrackerRoster.js";
 import { rankReviewPdfFilename, renderRankReviewPdf } from "../rankReviewPdf.js";
 import {
@@ -426,6 +432,36 @@ adminRouter.put("/members/note", requireAdmin, async (req, res) => {
   } catch (err) {
     console.error("Failed to save a member note:", err);
     return res.status(500).json({ error: "Could not save the note." });
+  }
+});
+
+/**
+ * Email one member about a failed or overdue payment: { email, subject, body },
+ * as read and edited on the membership page. Only somebody showing as failed
+ * or overdue can be sent one.
+ */
+adminRouter.post("/members/payment-email", requireAdmin, async (req, res) => {
+  const email = noteEmail(req.body?.email);
+  const subject = typeof req.body?.subject === "string" ? req.body.subject.replace(/\s+/g, " ").trim() : "";
+  const body = typeof req.body?.body === "string" ? req.body.body.trim() : "";
+  if (!email) return res.status(400).json({ error: "Say which member the email is for." });
+  if (!subject || !body) return res.status(400).json({ error: "The email needs a subject and a message." });
+  if (subject.length > PAYMENT_EMAIL_SUBJECT_MAX || body.length > PAYMENT_EMAIL_BODY_MAX) {
+    return res.status(400).json({ error: "That email is too long." });
+  }
+  if (!canSendPaymentEmail()) {
+    return res.status(503).json({ error: "Email is not set up on this server." });
+  }
+
+  try {
+    if (!(await isPaymentOverdue(email))) {
+      return res.status(409).json({ error: "They are not showing as failed or overdue any more. Nothing was sent." });
+    }
+    const sentAt = await sendPaymentEmail({ email, subject, body, sentBy: req.adminUser?.email || "passcode" });
+    return res.json({ ok: true, email, sentAt });
+  } catch (err) {
+    console.error("Failed to send a payment email:", err);
+    return res.status(502).json({ error: "The email could not be sent." });
   }
 });
 

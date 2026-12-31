@@ -1191,6 +1191,54 @@ input[type="checkbox"] {
   font-weight: 700;
 }
 
+.member-payment-email {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.member-payment-emailed {
+  display: block;
+  color: var(--muted);
+}
+
+/* The payment email, opened above the table to read over before sending. */
+.member-email-form {
+  display: grid;
+  gap: 0.6rem;
+  margin-bottom: 0.9rem;
+  padding: 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #141a23;
+  font-size: 0.85rem;
+}
+
+.member-email-form label {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.member-email-to,
+.member-email-form .error {
+  margin: 0;
+}
+
+.member-email-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.member-email-send {
+  border-color: var(--viz-1);
+  color: var(--ink);
+}
+
 /* The note beside each member: a small box that grows with what is typed. */
 .member-note {
   display: grid;

@@ -157,6 +157,14 @@ CREATE TABLE IF NOT EXISTS member_notes (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_by TEXT
 );
+
+-- When a member was last emailed from the membership page about a failed or
+-- overdue payment, by the email they pay under.
+CREATE TABLE IF NOT EXISTS member_payment_emails (
+  email   TEXT        PRIMARY KEY,
+  sent_at TIMESTAMPTZ NOT NULL,
+  sent_by TEXT
+);
 `;
 
 async function seedAdminAuth() {
