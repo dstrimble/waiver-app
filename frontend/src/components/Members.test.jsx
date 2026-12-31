@@ -145,6 +145,69 @@ describe("MembersSection", () => {
     expect(screen.getByText("Renewal overdue")).toHaveClass("member-payment-warning");
   });
 
+  describe("emailing about a payment", () => {
+    const DRAFT = { subject: "Your payment didn't go through", body: "Hi {name},\n\nPlease update your card." };
+    const overdue = (extra = {}) => ({
+      ...DATA,
+      paymentEmail: DRAFT,
+      members: { ...DATA.members, current: [{ ...DATA.members.current[0], renewalOverdue: true, ...extra }] },
+    });
+    const show = (data, onSendPaymentEmail = vi.fn().mockResolvedValue()) => {
+      render(
+        <MembersSection data={data} loading={false} error="" onRefresh={() => {}} onSendPaymentEmail={onSendPaymentEmail} />
+      );
+      return onSendPaymentEmail;
+    };
+
+    it("opens a draft with their name in it and sends what was left in the boxes", async () => {
+      const onSend = show(overdue());
+      expect(screen.queryByText(/^Emailed /)).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole("button", { name: "Email them" }));
+      const form = screen.getByRole("form", { name: "Email Pat Lee" });
+      expect(within(form).getByLabelText("Subject")).toHaveValue(DRAFT.subject);
+      const message = within(form).getByLabelText("Message");
+      expect(message).toHaveValue("Hi Pat,\n\nPlease update your card.");
+      // Nothing goes until Send is pressed.
+      expect(onSend).not.toHaveBeenCalled();
+
+      fireEvent.change(message, { target: { value: "Hi Pat, your card bounced." } });
+      fireEvent.click(within(form).getByRole("button", { name: "Send email" }));
+
+      expect(onSend).toHaveBeenCalledWith("pat@example.com", {
+        subject: DRAFT.subject,
+        body: "Hi Pat, your card bounced.",
+      });
+      await waitFor(() => expect(screen.queryByRole("form", { name: "Email Pat Lee" })).not.toBeInTheDocument());
+    });
+
+    it("keeps the draft open and says so when it does not send", async () => {
+      show(overdue(), vi.fn().mockRejectedValue(new Error("The email could not be sent.")));
+
+      fireEvent.click(screen.getByRole("button", { name: "Email them" }));
+      fireEvent.click(screen.getByRole("button", { name: "Send email" }));
+
+      await waitFor(() => expect(screen.getByText("The email could not be sent.")).toBeInTheDocument());
+      expect(screen.getByRole("form", { name: "Email Pat Lee" })).toBeInTheDocument();
+    });
+
+    it("shows when they were last emailed", () => {
+      show(overdue({ paymentEmailSentAt: "2026-10-02T12:00:00Z" }));
+
+      expect(screen.getByText(/^Emailed /)).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Email them again" })).toBeInTheDocument();
+    });
+
+    it("offers no email to a member who is paid up, or when the server cannot send mail", () => {
+      show({ ...overdue({ renewalOverdue: false }) });
+      expect(screen.queryByRole("button", { name: /email them/i })).not.toBeInTheDocument();
+
+      show({ ...overdue(), paymentEmail: null });
+      expect(screen.getByText("Renewal overdue")).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /email them/i })).not.toBeInTheDocument();
+    });
+  });
+
   it("says how many coaches were left out of the count", () => {
     render(<MembersSection data={DATA} loading={false} error="" onRefresh={() => {}} />);
 
